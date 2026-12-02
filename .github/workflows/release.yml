@@ -1,10 +1,12 @@
 name: Lançar versão
 
-# Crie uma tag vX.Y.Z (ou uma Release com essa tag) para gerar o instalador do
-# Windows e o APK do Android e publicar tudo numa Release.
+# Mude o número no arquivo VERSION (ou crie uma tag vX.Y.Z) para gerar o
+# instalador do Windows e o APK do Android e publicar tudo numa Release.
 # "Run workflow" na aba Actions só gera os arquivos para teste, sem publicar.
 on:
   push:
+    branches: [main]
+    paths: [VERSION]
     tags: ["v*.*.*"]
   workflow_dispatch:
 
@@ -27,7 +29,7 @@ jobs:
           cache-dependency-path: windows/package-lock.json
       - name: Versão
         run: |
-          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then v="${GITHUB_REF_NAME#v}"; else v="$(node -p "require('./package.json').version")"; fi
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then v="${GITHUB_REF_NAME#v}"; else v="$(tr -d '[:space:]' < ../VERSION)"; fi
           echo "VERSION=$v" >> "$GITHUB_ENV"
           npm version "$v" --no-git-tag-version --allow-same-version
       - run: npm ci
@@ -65,7 +67,7 @@ jobs:
           cache: true
       - name: Versão
         run: |
-          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then v="${GITHUB_REF_NAME#v}"; else v="$(grep -oP '"version": "\K[^"]+' ../windows/package.json)"; fi
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then v="${GITHUB_REF_NAME#v}"; else v="$(tr -d '[:space:]' < ../VERSION)"; fi
           echo "VERSION=$v" >> "$GITHUB_ENV"
       - name: Completar o projeto Android
         run: |
@@ -95,17 +97,29 @@ jobs:
           path: android/build/Cais-*.apk
 
   release:
-    if: github.ref_type == 'tag'
+    if: github.event_name == 'push'
     needs: [windows, android]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+      - name: Versão
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then v="${GITHUB_REF_NAME#v}"; else v="$(tr -d '[:space:]' < VERSION)"; fi
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+          if [[ "$GITHUB_REF_TYPE" != "tag" ]] && gh release view "v$v" >/dev/null 2>&1; then
+            echo "::error::A versão v$v já foi lançada. Aumente o número no arquivo VERSION."; exit 1
+          fi
       - uses: actions/download-artifact@v4
         with:
           path: out
           merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
-          name: Cais ${{ github.ref_name }}
+          tag_name: v${{ env.VERSION }}
+          target_commitish: ${{ github.sha }}
+          name: Cais v${{ env.VERSION }}
           generate_release_notes: true
           body: |
             **Windows:** baixe `Cais-Setup-*.exe` e instale. Depois disso ele se atualiza sozinho.

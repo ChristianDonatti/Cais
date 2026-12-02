@@ -33,16 +33,11 @@ O Windows pode mostrar "O Windows protegeu o computador" porque o instalador nã
 
 ## Lançar uma versão nova
 
-1. Faça as mudanças e envie para o GitHub.
-2. Crie uma tag com o número da versão, por exemplo `v1.6.1`:
-   ```
-   git tag v1.6.1
-   git push origin v1.6.1
-   ```
-   Ou pelo site: **Releases > Draft a new release**, escreva `v1.6.1` em "Choose a tag" e publique.
-3. O GitHub Actions gera tudo em uns 10 minutos e publica a Release. Os PCs com o Cais instalado baixam a versão sozinhos, e o celular avisa.
+1. Faça as mudanças.
+2. Troque o número no arquivo [`VERSION`](VERSION), por exemplo de `1.6.0` para `1.6.1`, e envie para o `main`. Dá para editar direto no site do GitHub (ícone de lápis).
+3. O GitHub Actions gera tudo em uns 10 minutos e publica a Release `v1.6.1`. Os PCs com o Cais instalado baixam a versão sozinhos, e o celular avisa.
 
-O número da versão vem da tag, então não precisa editar o `package.json` nem o `pubspec.yaml`.
+Também funciona criando uma tag `v1.6.1`. Não precisa editar o `package.json` nem o `pubspec.yaml`: o número vem do `VERSION` (ou da tag).
 
 ### Secrets necessários
 
