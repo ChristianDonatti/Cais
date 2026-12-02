@@ -44,7 +44,9 @@ function defaultSettings() {
     notchPos: "top-center", notchDisplay: "primary", notchPill: "m", notchW: 780, notchH: 500,
     accent: "azul", favicons: true,
     syncDir: "", deviceId: "", syncTasks: true, syncClips: true,
-    notchEdge: 160, hideFullscreen: true, media: true
+    notchEdge: 160, hideFullscreen: true, media: true,
+    notchMode: "fixed", notchWhen: "maximized", notchApps: LU.DEFAULT_APPS, notchTheme: "dark", notchShape: "attached",
+    notchIdle: "auto", notchOpacity: 100, notchTrigger: "hover", notchDelay: 70
   };
 }
 function defaults() {
@@ -871,28 +873,96 @@ function notchDisplay() {
   return screen.getAllDisplays().find(d => String(d.id) === id) || screen.getPrimaryDisplay();
 }
 function clamp(v, a, b) { v = Number(v); if (!isFinite(v)) v = a; return Math.max(a, Math.min(b, Math.round(v))); }
+const FLOAT_GAP = 8;
+let compact = false, fgCond = false, appbarRect = null;
+function pick(v, list, def) { return list.some(x => x[0] === v) ? v : def; }
 function notchLayout() {
   const d = notchDisplay();
   const pos = LU.POSITIONS.some(p => p[0] === db.settings.notchPos) ? db.settings.notchPos : "top-center";
   const pill = LU.PILLS[db.settings.notchPill] || LU.PILLS.m;
+  const vertical = pos.startsWith("middle");
   const open = {
     w: clamp(db.settings.notchW, 560, Math.min(1400, d.workArea.width - 2 * NOTCH_MARGIN)),
     h: clamp(db.settings.notchH, 360, Math.min(900, d.workArea.height - 20))
   };
-  return { pos, pill: { w: pill.w, h: pill.h, f: pill.f, size: db.settings.notchPill || "m" }, open };
+  let theme = pick(db.settings.notchTheme, LU.NOTCH_THEMES, "dark");
+  if (theme === "system") theme = nativeTheme.shouldUseDarkColors ? "dark" : "light";
+  const mode = pick(db.settings.notchMode, LU.NOTCH_MODES, "fixed");
+  return {
+    pos, vertical, pill: { w: pill.w, h: pill.h, f: pill.f, size: db.settings.notchPill || "m" }, open,
+    mode, compact, theme, shape: db.settings.notchShape === "floating" ? "floating" : "attached",
+    idle: pick(db.settings.notchIdle, LU.NOTCH_IDLE, "auto"),
+    opacity: clamp(db.settings.notchOpacity == null ? 100 : db.settings.notchOpacity, 30, 100),
+    trigger: db.settings.notchTrigger === "click" ? "click" : "hover",
+    delay: clamp(db.settings.notchDelay == null ? 70 : db.settings.notchDelay, 0, 1500)
+  };
 }
+/* Tamanho fino do notch recolhido nos modos discreto e escondido. */
+function compactThickness(mode) { return mode === "hidden" ? 3 : 6; }
 function notchBounds(open) {
   const d = notchDisplay(), lay = notchLayout();
-  const s = open ? lay.open : lay.pill;
   const parts = lay.pos.split("-"), v = parts[0], hz = parts[1];
+  const isCompact = compact && !open;
+  const gap = lay.shape === "floating" && !isCompact ? FLOAT_GAP : 0;
+  let s;
+  if (open) s = { w: lay.open.w, h: lay.open.h };
+  else if (isCompact) { const t = compactThickness(lay.mode); s = lay.vertical ? { w: t, h: lay.pill.w } : { w: lay.pill.w, h: t }; }
+  else s = lay.vertical ? { w: lay.pill.h, h: lay.pill.w } : { w: lay.pill.w, h: lay.pill.h };
+  const band = appbarRect;
+  if (lay.vertical) {
+    const area = d.workArea;
+    const leftEdge = band && hz === "left" ? band.x : area.x;
+    const rightEdge = band && hz === "right" ? band.x + band.width : area.x + area.width;
+    const x = hz === "left" ? leftEdge + gap : rightEdge - s.w - gap;
+    const y = area.y + Math.round((area.height - s.h) / 2);
+    return { x: Math.round(x), y: Math.round(y), width: s.w, height: s.h };
+  }
   const area = v === "top" ? d.bounds : d.workArea;
   let x;
   const edge = clamp(db.settings.notchEdge == null ? 160 : db.settings.notchEdge, 0, Math.max(0, area.width - s.w));
   if (hz === "left") x = area.x + edge;
   else if (hz === "right") x = area.x + area.width - s.w - edge;
   else x = area.x + Math.round((area.width - s.w) / 2);
-  const y = v === "top" ? d.bounds.y : d.workArea.y + d.workArea.height - s.h;
+  let y;
+  if (v === "top") y = d.bounds.y + gap;
+  else y = (band ? band.y + band.height : d.workArea.y + d.workArea.height) - s.h - gap;
   return { x: Math.round(x), y: Math.round(y), width: s.w, height: s.h };
+}
+/* Discreto e escondido: o notch recolhe para uma linha que deixa os cliques passarem. */
+function wantCompact() {
+  if (!db || notchOpen) return false;
+  const m = db.settings.notchMode;
+  if (m !== "discreet" && m !== "hidden") return false;
+  if ((db.settings.notchWhen || "maximized") === "always") return true;
+  return fgCond;
+}
+function applyCompact(force) {
+  const c = wantCompact();
+  if (c === compact && !force) return;
+  compact = c;
+  if (!notchWin || notchWin.isDestroyed()) return;
+  sendNotch("notch:compact", { compact, mode: db.settings.notchMode });
+  try { notchWin.setIgnoreMouseEvents(compact, compact ? { forward: true } : undefined); } catch (e) {}
+  notchWin.setBounds(notchBounds(notchOpen));
+}
+function notchApps() {
+  return String(db.settings.notchApps == null ? LU.DEFAULT_APPS : db.settings.notchApps).toLowerCase().split(/[\s,;]+/).map(s => s.replace(/\.exe$/, "").trim()).filter(Boolean);
+}
+/* Reservar espaço: registra o notch como uma barra do Windows (como a barra de tarefas). */
+function applyAppbar() {
+  if (process.platform !== "win32" || !notchWin || notchWin.isDestroyed()) return;
+  const want = db.settings.notch && db.settings.notchMode === "reserve";
+  if (!want) {
+    if (FS.appbarActive()) { FS.appbarRemove(); appbarRect = null; if (!notchWin.isDestroyed()) notchWin.setBounds(notchBounds(notchOpen)); }
+    return;
+  }
+  const lay = notchLayout(), parts = lay.pos.split("-");
+  const edge = lay.vertical ? parts[1] : parts[0];
+  const d = notchDisplay();
+  const thick = Math.max(4, Math.round((lay.pill.h + (lay.shape === "floating" ? 2 * FLOAT_GAP : 0)) * (d.scaleFactor || 1)));
+  const r = FS.appbarSet(FS.bufAddr(notchWin.getNativeWindowHandle()), edge, thick);
+  try { appbarRect = r ? screen.screenToDipRect(null, r) : null; } catch (e) { appbarRect = null; }
+  notchWin.setBounds(notchBounds(notchOpen));
 }
 function previewNotch() {
   if (!notchWin || notchWin.isDestroyed() || !db.settings.notch) return;
@@ -909,12 +979,26 @@ function createNotch() {
   notchWin.setVisibleOnAllWorkspaces(true);
   guardNavigation(notchWin);
   notchWin.loadFile(path.join(__dirname, "notch", "index.html"));
-  notchWin.once("ready-to-show", () => { if (db.settings.notch) notchWin.showInactive(); });
+  notchWin.once("ready-to-show", () => { if (db.settings.notch) notchWin.showInactive(); applyCompact(true); applyAppbar(); });
+  if (process.platform === "win32") {
+    try {
+      notchWin.hookWindowMessage(FS.APPBAR_MSG, (wParam) => {
+        const code = wParam.length >= 4 ? wParam.readUInt32LE(0) : -1;
+        if (code === 1) setTimeout(applyAppbar, 60); // ABN_POSCHANGED: a barra de tarefas ou outra faixa mudou
+      });
+    } catch (e) {}
+  }
   notchWin.on("blur", () => sendNotch("notch:blur"));
 }
 function setNotchOpen(open) {
   if (!notchWin || notchWin.isDestroyed()) return;
   notchOpen = !!open;
+  const c = wantCompact();
+  if (c !== compact) {
+    compact = c;
+    sendNotch("notch:compact", { compact, mode: db.settings.notchMode });
+    try { notchWin.setIgnoreMouseEvents(compact, compact ? { forward: true } : undefined); } catch (e) {}
+  }
   notchWin.setBounds(notchBounds(notchOpen));
 }
 function openNotch(tab, focus) {
@@ -928,6 +1012,7 @@ function sendNotch(ch, payload) { if (notchWin && !notchWin.isDestroyed()) notch
 function applyNotchVisibility() {
   if (!notchWin || notchWin.isDestroyed()) return;
   if (db.settings.notch && !fsActive) { setNotchOpen(false); notchWin.showInactive(); } else notchWin.hide();
+  applyAppbar();
 }
 /* Tela cheia: enquanto um jogo, vídeo ou apresentação ocupa a tela do notch, ele some. */
 let fsActive = false;
@@ -936,6 +1021,15 @@ function ownHandles() {
 }
 function fullscreenTick() {
   if (!notchWin || notchWin.isDestroyed()) return;
+  const m = db.settings.notchMode;
+  if ((m === "discreet" || m === "hidden") && (db.settings.notchWhen || "maximized") !== "always" && db.settings.notch) {
+    const f = FS.foreground(ownHandles(), FS.bufAddr(notchWin.getNativeWindowHandle()));
+    if (f) {
+      const when = db.settings.notchWhen || "maximized";
+      fgCond = !!f.sameMonitor && (when === "apps" ? notchApps().indexOf(f.exe) >= 0 : !!f.maximized);
+    }
+    applyCompact();
+  } else if (compact) applyCompact();
   if (!db.settings.notch || !db.settings.hideFullscreen) {
     if (fsActive) { fsActive = false; applyNotchVisibility(); }
     return;
@@ -981,10 +1075,12 @@ function buildTrayMenu() {
 }
 function changeSettings(patch, preview) {
   Object.assign(db.settings, patch);
+  if ("notchMode" in patch || "notchWhen" in patch) fgCond = false;
   if (patch.hideFullscreen === false && fsActive) { fsActive = false; applyNotchVisibility(); }
   save();
   setNotchOpen(false);
   sendNotch("notch:closed");
+  applyAppbar(); applyCompact(true);
   refreshTray();
   broadcast();
   if (preview) previewNotch();
@@ -1000,10 +1096,18 @@ function notchMenu() {
     { label: "Tamanho da pílula", submenu: [["f", "Fina (só uma linha)"], ["p", "Pequena"], ["m", "Média"], ["g", "Grande"]].map(s => ({ label: s[1], type: "radio", checked: (db.settings.notchPill || "m") === s[0], click: () => changeSettings({ notchPill: s[0] }) })) },
     { label: "Tamanho do painel", submenu: [[640, 420, "Compacto"], [780, 500, "Padrão"], [960, 620, "Grande"], [1180, 740, "Muito grande"]].map(s => ({ label: s[2] + "  (" + s[0] + " × " + s[1] + ")", type: "radio", checked: Number(db.settings.notchW) === s[0] && Number(db.settings.notchH) === s[1], click: () => changeSettings({ notchW: s[0], notchH: s[1] }, true) })) }
   ];
-  if (!/center/.test(db.settings.notchPos || "")) {
+  if (!/center|middle/.test(db.settings.notchPos || "")) {
     const cur = Number(db.settings.notchEdge == null ? 160 : db.settings.notchEdge);
     tpl.push({ label: "Distância da borda", submenu: [[16, "Colado na borda"], [160, "Longe dos botões de fechar (160 px)"], [320, "Mais longe (320 px)"], [520, "Bem longe (520 px)"]].map(o => ({ label: o[1], type: "radio", checked: cur === o[0], click: () => changeSettings({ notchEdge: o[0] }) })) });
   }
+  const mode = db.settings.notchMode || "fixed", when = db.settings.notchWhen || "maximized";
+  tpl.push({ label: "Quando atrapalhar", submenu: [
+    ...LU.NOTCH_MODES.map(o => ({ label: o[1], type: "radio", checked: mode === o[0], click: () => changeSettings({ notchMode: o[0] }) })),
+    { type: "separator" },
+    ...LU.NOTCH_WHEN.map(o => ({ label: "Recolher: " + o[1].toLowerCase(), type: "radio", enabled: mode === "discreet" || mode === "hidden", checked: when === o[0], click: () => changeSettings({ notchWhen: o[0] }) }))
+  ] });
+  tpl.push({ label: "Tema", submenu: LU.NOTCH_THEMES.map(o => ({ label: o[1], type: "radio", checked: (db.settings.notchTheme || "dark") === o[0], click: () => changeSettings({ notchTheme: o[0] }) })) });
+  tpl.push({ label: "Formato", submenu: [["attached", "Colado na borda"], ["floating", "Flutuante"]].map(o => ({ label: o[1], type: "radio", checked: (db.settings.notchShape || "attached") === o[0], click: () => changeSettings({ notchShape: o[0] }) })) });
   tpl.push({ label: "Esconder em tela cheia", type: "checkbox", checked: db.settings.hideFullscreen !== false, click: m => changeSettings({ hideFullscreen: m.checked }) });
   if (displays.length > 1) {
     tpl.push({ label: "Tela", submenu: displays.map((d, i) => ({ label: displayLabel(d, i, prim), type: "radio", checked: String(notchDisplay().id) === String(d.id), click: () => changeSettings({ notchDisplay: d.id === prim.id ? "primary" : String(d.id) }) })) });
@@ -1038,9 +1142,14 @@ function registerIpc() {
   ipcMain.handle("settings:set", (e, patch) => {
     patch = patch || {};
     const allowed = ["autoAI", "notch", "startWithWindows", "clipEnabled", "clipMax", "focusMin", "breakMin", "sort", "layout", "ghTip",
-      "notchPos", "notchDisplay", "notchPill", "notchW", "notchH", "accent", "favicons", "syncTasks", "syncClips", "notchEdge", "hideFullscreen", "media"];
+      "notchPos", "notchDisplay", "notchPill", "notchW", "notchH", "accent", "favicons", "syncTasks", "syncClips", "notchEdge", "hideFullscreen", "media",
+      "notchMode", "notchWhen", "notchApps", "notchTheme", "notchShape", "notchIdle", "notchOpacity", "notchTrigger", "notchDelay"];
     allowed.forEach(k => { if (k in patch) db.settings[k] = patch[k]; });
-    if (["notchPos", "notchDisplay", "notchPill", "notchEdge"].some(k => k in patch)) { setNotchOpen(false); sendNotch("notch:closed"); }
+    if ("notchApps" in patch) db.settings.notchApps = String(patch.notchApps || "").slice(0, 500);
+    if (["notchPos", "notchDisplay", "notchPill", "notchEdge", "notchShape", "notchMode", "notchWhen"].some(k => k in patch)) {
+      if ("notchMode" in patch || "notchWhen" in patch) fgCond = false;
+      setNotchOpen(false); sendNotch("notch:closed"); applyAppbar(); applyCompact(true);
+    }
     if ("hideFullscreen" in patch && !patch.hideFullscreen && fsActive) { fsActive = false; applyNotchVisibility(); }
     if ("media" in patch) { if (patch.media) startMedia(); else { MEDIA.stop(); sendNotch("media", { state: { has: false }, artKey: "", art: "" }); } }
     if ("notchW" in patch || "notchH" in patch) previewNotch();
@@ -1193,22 +1302,24 @@ if (gotLock) {
     setupUpdates();
     setTimeout(() => checkUpdates(false), 20000);
     setInterval(() => checkUpdates(false), 4 * 3600 * 1000);
-    screen.on("display-metrics-changed", () => setNotchOpen(notchOpen));
-    screen.on("display-added", () => setNotchOpen(notchOpen));
-    screen.on("display-removed", () => setNotchOpen(notchOpen));
+    screen.on("display-metrics-changed", () => { applyAppbar(); setNotchOpen(notchOpen); });
+    screen.on("display-added", () => { applyAppbar(); setNotchOpen(notchOpen); });
+    screen.on("display-removed", () => { applyAppbar(); setNotchOpen(notchOpen); });
     setInterval(pollClipboard, 900);
     setInterval(pomoTick, 1000);
-    if (FS.available()) setInterval(fullscreenTick, 1000);
+    if (FS.available()) setInterval(fullscreenTick, 700);
     setInterval(checkTasks, 10000);
     setInterval(shelfCheck, 30000);
     setInterval(() => { if (ghOn()) ghRead(); else if (db.settings.syncDir) syncRead(); }, 30000);
     if (ghOn() || db.settings.syncDir) setTimeout(syncNow, 1500);
     ensureIcons();
     nativeTheme.on("updated", () => {
+      if (db.settings.notchTheme === "system") broadcast();
       if (managerWin && !managerWin.isDestroyed()) { try { managerWin.setTitleBarOverlay(themeColors().overlay); managerWin.setBackgroundColor(themeColors().bg); } catch (e) {} }
     });
   });
   app.on("before-quit", () => { quitting = true; try { MEDIA.stop(); } catch (e) {} clearTimeout(saveTimer); if (db) writeNow(); });
-  app.on("will-quit", () => globalShortcut.unregisterAll());
+  app.on("will-quit", () => { globalShortcut.unregisterAll(); try { FS.appbarRemove(); } catch (e) {} });
+  process.on("exit", () => { try { FS.appbarRemove(); } catch (e) {} });
   app.on("window-all-closed", () => { /* continua na bandeja */ });
 }

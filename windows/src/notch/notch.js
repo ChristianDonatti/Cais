@@ -73,9 +73,15 @@ function applyLayout() {
   root.style.setProperty("--ow", lay.open.w + "px");
   root.style.setProperty("--oh", lay.open.h + "px");
   root.dataset.size = lay.pill.size;
-  var acc = (L.ACCENTS[S.settings.accent] || L.ACCENTS.azul).dark;
-  root.style.setProperty("--accent", acc);
+  root.dataset.theme = lay.theme || "dark";
+  root.dataset.shape = lay.shape || "attached";
+  root.dataset.mode = lay.mode || "fixed";
+  root.dataset.compact = lay.compact ? "1" : "0";
+  root.style.setProperty("--idle-op", String((lay.opacity || 100) / 100));
+  var accs = L.ACCENTS[S.settings.accent] || L.ACCENTS.azul;
+  root.style.setProperty("--accent", lay.theme === "light" ? accs.light : accs.dark);
 }
+function lay() { return S.layout || {}; }
 
 /* ---------- abrir e fechar ---------- */
 function open(t, focusInput) {
@@ -103,11 +109,22 @@ function holdOpen() {
 }
 function scheduleClose(ms) { clearTimeout(closeT); closeT = setTimeout(function () { if (isOpen && !holdOpen()) close(); }, ms); }
 
-pill.addEventListener("mouseenter", function () {
+function openFromPill() { open(Date.now() - clipLinkAt < 10000 ? "clips" : null); }
+/* Recolhido (discreto ou escondido): a janela deixa os cliques passarem e só abre se o mouse parar em cima. */
+n.addEventListener("mouseenter", function () {
+  if (root.dataset.compact !== "1" || isOpen) return;
   clearTimeout(openT);
-  openT = setTimeout(function () { open(Date.now() - clipLinkAt < 10000 ? "clips" : null); }, 70);
+  n.classList.add("peek");
+  openT = setTimeout(function () { n.classList.remove("peek"); openFromPill(); }, Math.max(lay().mode === "hidden" ? 220 : 320, lay().delay || 0));
 });
-pill.addEventListener("mouseleave", function () { clearTimeout(openT); });
+n.addEventListener("mouseleave", function () { if (root.dataset.compact === "1") { clearTimeout(openT); n.classList.remove("peek"); } });
+pill.addEventListener("mouseenter", function () {
+  if (root.dataset.compact === "1" || lay().trigger === "click") return;
+  clearTimeout(openT);
+  openT = setTimeout(openFromPill, lay().delay == null ? 70 : lay().delay);
+});
+pill.addEventListener("mouseleave", function () { if (root.dataset.compact !== "1") clearTimeout(openT); });
+pill.addEventListener("click", function () { if (!isOpen && root.dataset.compact !== "1") openFromPill(); });
 root.addEventListener("mouseleave", function () { if (isOpen) scheduleClose(300); });
 root.addEventListener("mouseenter", function () { if (isOpen) clearTimeout(closeT); });
 document.addEventListener("keydown", function (e) { if (e.key === "Escape") { e.preventDefault(); close(); } });
@@ -556,6 +573,7 @@ function renderPill() {
   var ms = MEDIA.state || {}, playingMedia = ms.has && ms.status === "Playing" && S.settings.media !== false;
   if (active) left = miniRing(rem / total, p.mode === "break") + (p.running ? "" : "Pausado ") + mmss(rem);
   else if (playingMedia) { var art = mediaArt(); left = (art ? '<img class="part" src="' + esc(art) + '" alt="">' : '<span class="pnote">' + I.music + '</span>') + '<span class="ptitle">' + esc(ms.title || appName(ms.app)) + '</span>'; }
+  else if (lay().idle === "empty") left = "";
   else {
     var d = new Date(), sz = root.dataset.size;
     var dateTxt = sz === "p" ? d.getDate() + " " + MONTHS[d.getMonth()] : sz === "g" ? WEEK_LONG[d.getDay()] + ", " + d.getDate() + " " + MONTHS[d.getMonth()] : WEEK[d.getDay()] + ", " + d.getDate() + " " + MONTHS[d.getMonth()];
@@ -564,7 +582,9 @@ function renderPill() {
   var right = "", small = root.dataset.size === "p";
   if (pillMsg) right = '<span class="msg">' + (pillIcon || "") + esc(pillMsg) + '</span>';
   else if (playingMedia && !active) right = '<span class="eq"><i></i><i></i><i></i><i></i></span>';
-  else {
+  else if (lay().idle === "clock" || lay().idle === "empty") {
+    if (S.sync && S.sync.on && S.sync.error) right += '<span class="stat warn" title="' + esc(S.sync.error) + '">' + I.cloudOff + '</span>';
+  } else {
     var pend = pendingTasks(), nt = nextDueTask();
     if (nt && !small) {
       var dd = new Date(nt.due), soon = dd - Date.now() < 30 * 60000;
@@ -657,6 +677,12 @@ api.on("media", function (m) {
 });
 api.on("notch:open", function (p) { open(p && p.tab, p && p.focus); });
 api.on("notch:blur", function () { if (isOpen && !dragDepth) close(); });
+api.on("notch:compact", function (p) {
+  if (S.layout) { S.layout.compact = !!(p && p.compact); if (p && p.mode) S.layout.mode = p.mode; }
+  root.dataset.compact = p && p.compact ? "1" : "0";
+  if (p && p.mode) root.dataset.mode = p.mode;
+  if (!(p && p.compact)) { clearTimeout(openT); n.classList.remove("peek"); }
+});
 api.on("notch:closed", function () { isOpen = false; clearTimeout(closeT); n.classList.remove("open"); });
 api.on("notch:preview", function () {
   isOpen = true;

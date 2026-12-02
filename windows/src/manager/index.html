@@ -242,6 +242,22 @@ main{padding-top:56px !important}
 .pp.top{top:0;border-radius:0 0 8px 8px}
 .pp.bottom{bottom:12px;border-radius:8px 8px 0 0}
 .pp.left{left:14px}.pp.center{left:calc(50% - 29px)}.pp.right{right:14px}
+.pp.middle{width:13px;height:44px;top:calc(50% - 28px)}
+.pp.middle.left{left:0;border-radius:0 8px 8px 0}.pp.middle.right{right:0;left:auto;border-radius:8px 0 0 8px}
+.subh{margin:18px 0 4px;font:600 12px/1.3 var(--body, inherit);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.modecards{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:8px 0 4px}
+.modecard{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:12px;line-height:1.35}
+.modecard strong{font-size:13px}.modecard span:not(.mc-art){color:var(--muted)}
+.modecard:hover{border-color:color-mix(in srgb,var(--accent) 50%,var(--line))}
+.modecard[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent);background:color-mix(in srgb,var(--accent) 7%,var(--bg))}
+.mc-art{position:relative;display:block;width:100%;height:38px;border-radius:7px;margin-bottom:4px;overflow:hidden;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--ink) 14%,transparent) 0 9px,color-mix(in srgb,var(--ink) 5%,transparent) 9px)}
+.mc-art i{position:absolute;left:50%;transform:translateX(-50%);top:0;width:44%;height:9px;border-radius:0 0 6px 6px;background:var(--ink)}
+.mc-discreet i{height:3px;border-radius:0 0 3px 3px;opacity:.55}
+.mc-hidden i{height:2px;opacity:.18}
+.mc-reserve{background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 22%,transparent) 0 11px,color-mix(in srgb,var(--ink) 14%,transparent) 11px 20px,color-mix(in srgb,var(--ink) 5%,transparent) 20px)}
+.mc-reserve i{height:11px}
+@media (max-width:760px){.modecards{grid-template-columns:repeat(2,1fr)}}
 .pos-label{font-size:14px;font-weight:600}
 .pos-label span{display:block;font-weight:400;font-size:13px;color:var(--muted);margin-top:2px}
 .segbtn{display:inline-flex;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:3px;gap:2px}

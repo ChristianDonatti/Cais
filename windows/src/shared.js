@@ -313,8 +313,20 @@
   var PILLS = { f: { w: 180, h: 8, f: 0 }, p: { w: 200, h: 28, f: 11 }, m: { w: 250, h: 34, f: 12 }, g: { w: 320, h: 42, f: 14 } };
   var POSITIONS = [
     ["top-left", "Topo à esquerda"], ["top-center", "Topo no centro"], ["top-right", "Topo à direita"],
+    ["middle-left", "Na lateral esquerda"], ["middle-right", "Na lateral direita"],
     ["bottom-left", "Embaixo à esquerda"], ["bottom-center", "Embaixo no centro"], ["bottom-right", "Embaixo à direita"]
   ];
+  /* Como o notch se comporta quando atrapalha (por exemplo, cobrindo as abas do navegador). */
+  var NOTCH_MODES = [
+    ["fixed", "Sempre visível", "Fica sempre na tela, do jeito que está."],
+    ["discreet", "Discreto", "Vira uma linha fina que deixa os cliques passarem. Pare o mouse em cima para abrir."],
+    ["hidden", "Escondido", "Some de vez. Encoste o mouse na borda, no lugar dele, para abrir."],
+    ["reserve", "Reservar espaço", "Separa uma faixa da tela só para ele: janelas maximizadas ficam abaixo do notch, sem nada atrás."]
+  ];
+  var NOTCH_WHEN = [["maximized", "Com janela maximizada"], ["apps", "Só nos apps da lista"], ["always", "Sempre"]];
+  var NOTCH_THEMES = [["dark", "Escuro"], ["light", "Claro"], ["system", "Do sistema"], ["glass", "Translúcido"]];
+  var NOTCH_IDLE = [["auto", "Completa"], ["clock", "Só a hora"], ["empty", "Vazia"]];
+  var DEFAULT_APPS = "chrome, msedge, firefox, brave, opera, vivaldi, arc, zen";
   function iconKey(link) {
     if (!link || !link.url) return "";
     if (link.repo) return "gh:" + link.repo.split("/")[0].toLowerCase();
@@ -322,7 +334,7 @@
   }
 
   var api = {
-    ACCENTS: ACCENTS, PILLS: PILLS, POSITIONS: POSITIONS, iconKey: iconKey,
+    ACCENTS: ACCENTS, PILLS: PILLS, POSITIONS: POSITIONS, NOTCH_MODES: NOTCH_MODES, NOTCH_WHEN: NOTCH_WHEN, NOTCH_THEMES: NOTCH_THEMES, NOTCH_IDLE: NOTCH_IDLE, DEFAULT_APPS: DEFAULT_APPS, iconKey: iconKey,
     SYNC_KEYS: SYNC_KEYS, NOTE_COLORS: NOTE_COLORS, cleanNotes: cleanNotes, stableStr: stableStr, emptyDel: emptyDel, normDel: normDel, stamp: stamp, mergeSync: mergeSync, gcDel: gcDel, syncDoc: syncDoc, parseSyncDoc: parseSyncDoc,
     COLORS: COLORS, fold: fold, uid: uid, readJSON: readJSON, validColor: validColor,
     parseRepo: parseRepo, repoUrl: repoUrl, normUrl: normUrl, strictUrl: strictUrl, urlKey: urlKey, hostOf: hostOf,

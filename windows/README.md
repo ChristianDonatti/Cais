@@ -6,7 +6,13 @@ App de links com notch no topo da tela, feito em Electron.
 
 - **Instalar:** baixe `Cais-Setup-X.Y.Z.exe` na [página de versões](https://github.com/ChristianDonatti/cais/releases/latest) e abra. Ele se atualiza sozinho pelo GitHub. Quem não quer instalar pode usar `Cais-X.Y.Z-portatil.exe`, que só avisa quando sai versão nova.
 - **Notch:** passe o mouse na pílula preta (por padrão no topo da tela, no centro). Ele tem as abas Links, Copiados, Prateleira, Tarefas e Foco.
-- **Posição e tamanho:** clique com o botão direito no notch, ou vá em Configurações. Dá para fixar em 6 lugares (topo ou embaixo, à esquerda, no centro ou à direita), escolher o monitor, o tamanho da pílula (inclusive uma versão fina, só uma linha) e o tamanho do painel. Nas posições à esquerda e à direita, ajuste a distância da borda para não cobrir os botões das janelas.
+- **Posição e tamanho:** clique com o botão direito no notch, ou vá em Configurações. Dá para fixar em 8 lugares (topo ou embaixo, à esquerda, no centro ou à direita, e nas laterais da tela, como uma aba em pé), escolher o monitor, o tamanho da pílula (inclusive uma versão fina, só uma linha) e o tamanho do painel. Nas posições à esquerda e à direita, ajuste a distância da borda para não cobrir os botões das janelas.
+- **Quando atrapalhar** (para não cobrir as abas do navegador):
+  - **Discreto:** vira uma linha fina que deixa os cliques passarem. Pare o mouse em cima para abrir.
+  - **Escondido:** some de vez. Encoste o mouse na borda, no lugar dele, para abrir.
+  - **Reservar espaço:** o Windows separa uma faixa só para o notch, como faz com a barra de tarefas. Janelas maximizadas ficam abaixo dele.
+  - Discreto e escondido podem valer sempre, só com uma janela maximizada ou só nos apps da lista (já vem com os navegadores).
+- **Estilo:** tema escuro, claro, do sistema ou translúcido; formato colado na borda ou flutuante; pílula completa, só com a hora ou vazia; abrir passando o mouse ou com clique; espera para abrir e transparência da pílula parada.
 - **Tela cheia:** o notch some sozinho enquanto um jogo, vídeo ou apresentação ocupa a tela dele. Dá para desligar em Configurações.
 - **Janela completa:** botão de expandir no notch, clique no ícone da bandeja ou `Ctrl + Alt + L`.
 - **Fechar a janela:** o app continua rodando na bandeja. Para sair de vez, clique com o botão direito no ícone da bandeja e escolha Sair.

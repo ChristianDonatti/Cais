@@ -621,8 +621,33 @@ function openSettings() {
       }).join("") + '</div>' +
       '<div class="pos-label" id="s-posname">' + esc(posName(s.notchPos || "top-center")) + '<span>Clique num lugar da tela para fixar o notch. Embaixo, ele fica logo acima da barra de tarefas.</span></div></div>' +
       '<div class="set-row" id="s-disp-row" hidden><div class="txt"><strong>Tela</strong><span>Em qual monitor o notch aparece.</span></div><select class="input" id="s-disp" style="width:auto"></select></div>' +
-      '<div class="set-row" id="s-edge-row"' + (/center/.test(s.notchPos || "top-center") ? " hidden" : "") + ' style="display:block"><div class="txt" style="margin-bottom:6px"><strong>Distância da borda</strong><span>Afaste o notch do canto para ele não cobrir os botões de minimizar e fechar das janelas.</span></div>' +
+      '<div class="set-row" id="s-edge-row"' + (/center|middle/.test(s.notchPos || "top-center") ? " hidden" : "") + ' style="display:block"><div class="txt" style="margin-bottom:6px"><strong>Distância da borda</strong><span>Afaste o notch do canto para ele não cobrir os botões de minimizar e fechar das janelas.</span></div>' +
         '<div class="range-row"><label for="s-edge">Distância</label><input type="range" id="s-edge" min="0" max="800" step="10" value="' + (s.notchEdge == null ? 160 : Number(s.notchEdge)) + '"><output id="s-edgev">' + (s.notchEdge == null ? 160 : Number(s.notchEdge)) + ' px</output></div></div>' +
+      '<h5 class="subh">Quando atrapalhar</h5>' +
+      '<p class="hint">Para o notch não ficar na frente das abas do navegador ou dos botões das janelas.</p>' +
+      '<div class="modecards" id="s-mode">' + L.NOTCH_MODES.map(function (o) {
+        return '<button type="button" class="modecard" data-mode="' + o[0] + '" aria-pressed="' + ((s.notchMode || "fixed") === o[0]) + '"><span class="mc-art mc-' + o[0] + '"><i></i></span><strong>' + o[1] + '</strong><span>' + o[2] + '</span></button>';
+      }).join("") + '</div>' +
+      '<div id="s-when-wrap"' + (/discreet|hidden/.test(s.notchMode || "") ? "" : " hidden") + '>' +
+        '<div class="set-row"><div class="txt"><strong>Recolher quando</strong><span>Fora disso, ele fica normal.</span></div><select class="input" id="s-when" style="width:auto">' +
+          L.NOTCH_WHEN.map(function (o) { return '<option value="' + o[0] + '"' + ((s.notchWhen || "maximized") === o[0] ? " selected" : "") + '>' + o[1] + '</option>'; }).join("") + '</select></div>' +
+        '<div class="set-row" id="s-apps-row" style="display:block"' + ((s.notchWhen || "maximized") === "apps" ? "" : " hidden") + '><div class="txt" style="margin-bottom:6px"><strong>Apps</strong><span>Nomes dos programas, separados por vírgula. Já vem com os navegadores.</span></div>' +
+          '<input class="input mono-in" id="s-apps" value="' + esc(s.notchApps == null ? L.DEFAULT_APPS : s.notchApps) + '" spellcheck="false"></div>' +
+      '</div>' +
+      '<p class="hint" id="s-reserve-note"' + ((s.notchMode || "") === "reserve" ? "" : " hidden") + ' style="margin-top:8px">A faixa ocupa a borda inteira da tela, como a barra de tarefas. Use uma pílula pequena ou fina para perder menos espaço.</p>' +
+      '<h5 class="subh">Estilo</h5>' +
+      '<div class="set-row"><div class="txt"><strong>Tema</strong><span>"Do sistema" acompanha o modo claro ou escuro do Windows.</span></div><div class="segbtn" id="s-theme">' +
+        L.NOTCH_THEMES.map(function (o) { return '<button type="button" data-v="' + o[0] + '" aria-pressed="' + ((s.notchTheme || "dark") === o[0]) + '">' + o[1] + '</button>'; }).join("") + '</div></div>' +
+      '<div class="set-row"><div class="txt"><strong>Formato</strong><span>Colado na borda, como um notch, ou solto, como uma ilha.</span></div><div class="segbtn" id="s-shape">' +
+        [["attached", "Colado na borda"], ["floating", "Flutuante"]].map(function (o) { return '<button type="button" data-v="' + o[0] + '" aria-pressed="' + ((s.notchShape || "attached") === o[0]) + '">' + o[1] + '</button>'; }).join("") + '</div></div>' +
+      '<div class="set-row"><div class="txt"><strong>Conteúdo da pílula</strong><span>Música, Pomodoro e avisos aparecem sempre.</span></div><div class="segbtn" id="s-idle">' +
+        L.NOTCH_IDLE.map(function (o) { return '<button type="button" data-v="' + o[0] + '" aria-pressed="' + ((s.notchIdle || "auto") === o[0]) + '">' + o[1] + '</button>'; }).join("") + '</div></div>' +
+      '<div class="set-row"><div class="txt"><strong>Abrir com</strong><span>Com clique, ele não abre sem querer quando o mouse passa por cima.</span></div><div class="segbtn" id="s-trigger">' +
+        [["hover", "Passar o mouse"], ["click", "Clique"]].map(function (o) { return '<button type="button" data-v="' + o[0] + '" aria-pressed="' + ((s.notchTrigger || "hover") === o[0]) + '">' + o[1] + '</button>'; }).join("") + '</div></div>' +
+      '<div class="set-row" style="display:block"><div class="txt" style="margin-bottom:6px"><strong>Ajustes finos</strong><span>Espera antes de abrir ao passar o mouse, e transparência da pílula parada.</span></div>' +
+        '<div class="range-row"><label for="s-delay">Espera</label><input type="range" id="s-delay" min="0" max="1000" step="50" value="' + (s.notchDelay == null ? 70 : Number(s.notchDelay)) + '"><output id="s-delayv">' + (s.notchDelay == null ? 70 : Number(s.notchDelay)) + ' ms</output></div>' +
+        '<div class="range-row"><label for="s-op">Opacidade</label><input type="range" id="s-op" min="30" max="100" step="5" value="' + (s.notchOpacity == null ? 100 : Number(s.notchOpacity)) + '"><output id="s-opv">' + (s.notchOpacity == null ? 100 : Number(s.notchOpacity)) + '%</output></div></div>' +
+      '<h5 class="subh">Mais</h5>' +
       '<div class="set-row"><div class="txt"><strong>Controle de mídia</strong><span>Mostra o que está tocando (Spotify, YouTube, players) na pílula e na aba Mídia do notch.</span></div>' + sw("s-media", s.media !== false) + '</div>' +
       '<div class="set-row"><div class="txt"><strong>Esconder em tela cheia</strong><span>Some enquanto um jogo, vídeo ou apresentação ocupa a tela, e volta quando você sai.</span></div>' + sw("s-fs", s.hideFullscreen !== false) + '</div>' +
       '<div class="set-row"><div class="txt"><strong>Tamanho da pílula</strong><span>A parte que fica sempre visível. A fina é só uma linha no topo, para quase não aparecer.</span></div><div class="segbtn" id="s-pill">' +
@@ -742,8 +767,32 @@ function openSettings() {
     var b = e.target.closest("[data-pos]"); if (!b) return;
     m.querySelectorAll("[data-pos]").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
     $("#s-posname", m).firstChild.textContent = posName(b.dataset.pos);
-    $("#s-edge-row", m).hidden = /center/.test(b.dataset.pos);
+    $("#s-edge-row", m).hidden = /center|middle/.test(b.dataset.pos);
     api.setSettings({ notchPos: b.dataset.pos });
+  });
+  $("#s-mode", m).addEventListener("click", function (e) {
+    var b = e.target.closest("[data-mode]"); if (!b) return;
+    m.querySelectorAll("[data-mode]").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
+    $("#s-when-wrap", m).hidden = !/discreet|hidden/.test(b.dataset.mode);
+    $("#s-reserve-note", m).hidden = b.dataset.mode !== "reserve";
+    api.setSettings({ notchMode: b.dataset.mode });
+  });
+  $("#s-when", m).addEventListener("change", function (e) {
+    $("#s-apps-row", m).hidden = e.target.value !== "apps";
+    api.setSettings({ notchWhen: e.target.value });
+  });
+  $("#s-apps", m).addEventListener("change", function (e) { api.setSettings({ notchApps: e.target.value }); });
+  [["#s-theme", "notchTheme"], ["#s-shape", "notchShape"], ["#s-idle", "notchIdle"], ["#s-trigger", "notchTrigger"]].forEach(function (r) {
+    $(r[0], m).addEventListener("click", function (e) {
+      var b = e.target.closest("[data-v]"); if (!b) return;
+      $(r[0], m).querySelectorAll("[data-v]").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
+      var p = {}; p[r[1]] = b.dataset.v; api.setSettings(p);
+    });
+  });
+  [["#s-delay", "#s-delayv", "notchDelay", " ms"], ["#s-op", "#s-opv", "notchOpacity", "%"]].forEach(function (r) {
+    var inp = $(r[0], m), out = $(r[1], m);
+    inp.addEventListener("input", function () { out.textContent = inp.value + r[3]; });
+    inp.addEventListener("change", function () { var p = {}; p[r[2]] = Number(inp.value); api.setSettings(p); });
   });
   $("#s-pill", m).addEventListener("click", function (e) {
     var b = e.target.closest("[data-pill]"); if (!b) return;
