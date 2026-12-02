@@ -79,14 +79,16 @@ jobs:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
           if [[ -z "$KEYSTORE_B64" ]]; then echo "::error::Falta o secret ANDROID_KEYSTORE_BASE64"; exit 1; fi
-          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/cais-release.jks"
+          printf '%s' "$KEYSTORE_B64" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/cais-release.jks"
       - name: Gerar APK
         env:
           CAIS_KEYSTORE: ${{ runner.temp }}/cais-release.jks
-          CAIS_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          CAIS_KEY_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          RAW_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           CAIS_KEY_ALIAS: cais
         run: |
+          # Tira espaços e quebras de linha que vêm junto ao colar a senha no GitHub.
+          export CAIS_STORE_PASSWORD="$(printf '%s' "$RAW_PASSWORD" | tr -d '[:space:]')"
+          export CAIS_KEY_PASSWORD="$CAIS_STORE_PASSWORD"
           flutter pub get
           flutter build apk --release --build-name="$VERSION" --build-number="${{ github.run_number }}" --dart-define=APP_VERSION="$VERSION"
           mv build/app/outputs/flutter-apk/app-release.apk "build/Cais-$VERSION.apk"
