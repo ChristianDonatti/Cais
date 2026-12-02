@@ -1,0 +1,79 @@
+# Cais para Windows
+
+App de links com notch no topo da tela, feito em Electron.
+
+## Como usar
+
+- **Instalar:** baixe `Cais-Setup-X.Y.Z.exe` na [página de versões](https://github.com/ChristianDonatti/cais/releases/latest) e abra. Ele se atualiza sozinho pelo GitHub. Quem não quer instalar pode usar `Cais-X.Y.Z-portatil.exe`, que só avisa quando sai versão nova.
+- **Notch:** passe o mouse na pílula preta (por padrão no topo da tela, no centro). Ele tem as abas Links, Copiados, Prateleira, Tarefas e Foco.
+- **Posição e tamanho:** clique com o botão direito no notch, ou vá em Configurações. Dá para fixar em 6 lugares (topo ou embaixo, à esquerda, no centro ou à direita), escolher o monitor, o tamanho da pílula (inclusive uma versão fina, só uma linha) e o tamanho do painel. Nas posições à esquerda e à direita, ajuste a distância da borda para não cobrir os botões das janelas.
+- **Tela cheia:** o notch some sozinho enquanto um jogo, vídeo ou apresentação ocupa a tela dele. Dá para desligar em Configurações.
+- **Janela completa:** botão de expandir no notch, clique no ícone da bandeja ou `Ctrl + Alt + L`.
+- **Fechar a janela:** o app continua rodando na bandeja. Para sair de vez, clique com o botão direito no ícone da bandeja e escolha Sair.
+
+## Notas adesivas
+
+- Aba **Notas** no notch, ou `Ctrl + Alt + N` em qualquer lugar para criar uma nota direto na área de trabalho.
+- Cada nota pode ficar solta na tela, mudar de cor e ficar por cima das outras janelas (ícone de alfinete).
+- As notas sincronizam com os outros PCs e com o app Android.
+
+## Controle de mídia
+
+A aba **Mídia** do notch mostra o que está tocando no PC (Spotify, YouTube e outros sites no navegador, players do Windows) com capa, progresso e botões de tocar, pausar, anterior, próxima e volume. Clique na barra para pular para outro trecho. Enquanto toca, a pílula mostra a capa e o nome da música. Dá para desligar em Configurações.
+
+## Ler o site ao salvar
+
+Ao salvar um link, o app abre a página e pega o nome e a descrição do próprio site (para repositórios do GitHub, usa a descrição e a linguagem do projeto). A IA usa isso para escolher a coleção e as tags. Links salvos no celular sem coleção são organizados pelo PC na próxima sincronização.
+
+## Sincronizar entre aparelhos
+
+1. Instale o **Google Drive para computador** em cada PC e entre na sua conta.
+2. No app, abra **Configurações** e clique em **Usar o Google Drive**. O app usa a pasta `Meu Drive\Links Uteis Sync` (o nome antigo ficou para não perder o que já está sincronizado).
+3. Faça o mesmo nos outros PCs. Links, coleções, tarefas e copiados ficam iguais em todos.
+4. **No celular**, instale o app Cais para Android e entre com o Google. Ele usa a mesma pasta.
+
+Cada aparelho grava o próprio arquivo na pasta e lê os dos outros, juntando as mudanças item por item. Se você editar a mesma coisa em dois lugares, fica a edição mais recente. Lembretes de tarefas só aparecem nos PCs.
+
+## Atalhos
+
+| Atalho | O que faz |
+|---|---|
+| `Ctrl + Alt + Espaço` | Abre o notch com a busca |
+| `Ctrl + Alt + V` | Abre o histórico da área de transferência |
+| `Ctrl + Alt + L` | Abre a janela completa |
+| `Ctrl + Alt + N` | Cria uma nota adesiva na tela |
+| `/` e `N` (na janela) | Buscar e novo link |
+
+## IA (Gemini)
+
+1. Gere uma chave gratuita em https://aistudio.google.com/apikey
+2. No app, abra Configurações, cole a chave e clique em Testar e salvar.
+
+A chave fica guardada criptografada pelo Windows no seu usuário.
+
+## Onde ficam os dados
+
+`%APPDATA%\Links Uteis\dados.json`. Também dá para abrir pela tela de Configurações.
+
+## Primeira vez no Windows
+
+O .exe não é assinado digitalmente. Por isso o Windows pode mostrar "O Windows protegeu o computador". Para abrir mesmo assim, clique em **Mais informações** e depois em **Executar assim mesmo**.
+
+## Para mexer no código
+
+Requisitos: Node.js 20 ou mais novo.
+
+```
+npm install
+npm start          # roda o app em modo de desenvolvimento
+npm run dist       # gera o .exe portátil em dist/
+```
+
+Estrutura:
+
+- `src/main.js`: processo principal (janelas, notch, bandeja, atalhos, dados, Gemini, área de transferência, prateleira, tarefas e Pomodoro)
+- `src/preload.js`: ponte segura entre as janelas e o processo principal
+- `src/shared.js`: funções usadas pelos dois lados (links, GitHub, IA, calculadora)
+- `src/manager/`: janela completa
+- `src/notch/`: o notch
+- `src/seed.json`: links que vêm na primeira abertura

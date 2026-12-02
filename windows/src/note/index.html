@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'">
+<title>Nota</title>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<style>
+:root{
+  /* Layout: uma nota adesiva simples; barra fina no topo para arrastar, o resto é texto */
+  --bg:#fde68a; --ink:#3b2f05;
+  --body:"IBM Plex Sans", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.5 var(--body);overflow:hidden}
+.bar{height:30px;display:flex;align-items:center;gap:2px;padding:0 4px 0 10px;-webkit-app-region:drag;background:color-mix(in srgb,var(--ink) 7%,transparent)}
+.bar .sp{flex:1}
+.bar button{-webkit-app-region:no-drag;width:26px;height:24px;border:0;border-radius:6px;background:none;color:var(--ink);opacity:.55;display:grid;place-items:center;cursor:pointer}
+.bar button:hover{opacity:1;background:color-mix(in srgb,var(--ink) 10%,transparent)}
+.bar button[aria-pressed="true"]{opacity:1}
+.colors{display:none;gap:5px;-webkit-app-region:no-drag;margin-right:4px}
+.colors.on{display:flex}
+.colors i{width:16px;height:16px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 1.5px rgba(0,0,0,.18);cursor:pointer}
+textarea{display:block;width:100%;height:calc(100% - 30px);border:0;outline:none;resize:none;background:transparent;color:var(--ink);font:inherit;padding:10px 14px 14px}
+textarea::placeholder{color:color-mix(in srgb,var(--ink) 45%,transparent)}
+:focus-visible{outline:2px solid color-mix(in srgb,var(--ink) 40%,transparent);outline-offset:-2px}
+</style>
+</head>
+<body>
+<div class="bar">
+  <span class="colors" id="colors"></span>
+  <button id="b-color" title="Cor" aria-label="Trocar cor"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18"/></svg></button>
+  <span class="sp"></span>
+  <button id="b-new" title="Nova nota (Ctrl + N)" aria-label="Nova nota"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button id="b-top" title="Manter por cima das outras janelas" aria-label="Manter por cima" aria-pressed="false"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 17v5M5 17h14l-2-4V5a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v8z"/></svg></button>
+  <button id="b-close" title="Fechar (a nota continua no notch)" aria-label="Fechar"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+</div>
+<textarea id="t" placeholder="Escreva aqui…" spellcheck="true"></textarea>
+<script src="../shared.js"></script>
+<script src="note.js"></script>
+</body>
+</html>

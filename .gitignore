@@ -1,0 +1,30 @@
+# Windows (Electron)
+windows/node_modules
+windows/dist
+# Android (Flutter): as pastas geradas pelo flutter create ficam fora do repositório
+android/.dart_tool/
+android/.flutter-plugins*
+android/build/
+android/.idea/
+android/*.iml
+android/android/.gradle/
+android/android/local.properties
+android/android/gradlew*
+android/android/gradle/wrapper/gradle-wrapper.jar
+android/android/app/build.gradle*
+android/android/build.gradle*
+android/android/settings.gradle*
+android/android/gradle.properties
+android/android/app/src/main/res/values*/
+android/android/app/src/main/res/drawable-v21/
+android/android/app/src/main/res/drawable/launch_background.xml
+android/android/app/src/debug/
+android/android/app/src/profile/
+android/ios/
+android/test/
+android/pubspec.lock
+# Nunca envie chaves
+*.jks
+*.keystore
+key.properties
+.env
