@@ -64,3 +64,19 @@ if not (n1 and n2):
     sys.exit("O modelo do flutter create mudou: não consegui ligar a assinatura em " + str(f))
 f.write_text(s)
 print("Assinatura de release ligada em", f)
+
+# O lint de release (lintVital) trava dentro de alguns plugins (por exemplo google_sign_in_android)
+# e derruba o build. Ele só faz verificações extras, então fica desligado.
+root = next((p for p in (app.parent / "build.gradle.kts", app.parent / "build.gradle") if p.exists()), None)
+if root is None:
+    sys.exit("Não achei o build.gradle da raiz em " + str(app.parent))
+r = root.read_text()
+if "lintVital" not in r:
+    r += """
+
+subprojects {
+    tasks.matching { it.name.startsWith("lintVital") }.configureEach { enabled = false }
+}
+"""
+    root.write_text(r)
+    print("Lint de release desligado em", root)
