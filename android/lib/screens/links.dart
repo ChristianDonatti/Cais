@@ -5,6 +5,7 @@ import '../main.dart';
 import '../state.dart';
 import '../util.dart';
 import 'common.dart';
+import 'scan.dart';
 import 'link_sheet.dart';
 
 class LinksScreen extends StatefulWidget {
@@ -210,7 +211,7 @@ class _LinksScreenState extends State<LinksScreen> {
                   child: EmptyState(
                     icon: Icons.link_off,
                     title: app.links.isEmpty ? 'Nenhum link ainda' : 'Nada encontrado',
-                    text: app.links.isEmpty ? 'Entre com o Google para trazer os links do PC, ou compartilhe um link de qualquer app com o Cais.' : 'Tente outra palavra ou outra coleção.',
+                    text: app.links.isEmpty ? 'Conecte com o PC para trazer os links, ou compartilhe um link de qualquer app com o Cais.' : 'Tente outra palavra ou outra coleção.',
                   ),
                 )
               else
@@ -235,14 +236,11 @@ class _LinksScreenState extends State<LinksScreen> {
         child: Row(children: [
           Icon(Icons.cloud_sync_outlined, color: cs.onPrimaryContainer),
           const SizedBox(width: 12),
-          Expanded(child: Text('Entre com a sua conta Google para sincronizar com os seus PCs.', style: TextStyle(color: cs.onPrimaryContainer))),
+          Expanded(child: Text('Leia o QR code do PC para sincronizar.', style: TextStyle(color: cs.onPrimaryContainer))),
           const SizedBox(width: 8),
           FilledButton(
-            onPressed: () async {
-              final err = await app.signIn();
-              if (err != null && context.mounted) toast(context, err);
-            },
-            child: const Text('Entrar'),
+            onPressed: () => scanPairCode(context),
+            child: const Text('Conectar'),
           ),
         ]),
       ),

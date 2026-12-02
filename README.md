@@ -2,7 +2,7 @@
 
 <h1 align="center">Cais</h1>
 
-<p align="center">Links, notas, tarefas, mídia e atalhos num notch no topo da tela do Windows, com app para Android e sincronização pelo Google Drive.</p>
+<p align="center">Links, notas, tarefas, mídia e atalhos num notch no topo da tela do Windows, com app para Android e sincronização pelo GitHub.</p>
 
 <p align="center"><a href="https://github.com/ChristianDonatti/cais/releases/latest"><b>Baixar a versão mais nova</b></a></p>
 
@@ -13,7 +13,7 @@
 - **Notas adesivas** soltas na área de trabalho.
 - **Controle de mídia** do que estiver tocando no PC.
 - **App Android**: salve links pelo Compartilhar de qualquer app e veja tudo que está no PC.
-- **Sincronização** entre PCs e celular pela sua própria conta do Google Drive.
+- **Sincronização** entre PCs e celular por um gist secreto da sua conta do GitHub, com os dados criptografados. O celular conecta lendo um QR code do PC.
 
 ## Baixar
 

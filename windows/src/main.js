@@ -119,6 +119,7 @@ function hasKey() { return !!db.settings.geminiKey; }
 function publicState() {
   const settings = Object.assign({}, db.settings);
   delete settings.geminiKey;
+  delete settings.gh;
   settings.hasKey = hasKey();
   return {
     version: 1, updatedAt: db.updatedAt, categories: db.categories, links: db.links,
@@ -289,7 +290,9 @@ function setSyncDir(dir) {
 }
 function syncPublic() {
   const devs = Object.keys(syncInfo.devices).map(k => syncInfo.devices[k]).sort((a, b) => String(b.savedAt).localeCompare(String(a.savedAt)));
-  return { on: !!db.settings.syncDir, dir: db.settings.syncDir || "", last: syncInfo.last, error: syncInfo.error, devices: devs, me: os.hostname() };
+  const mode = ghOn() ? "github" : db.settings.syncDir ? "folder" : "";
+  return { on: !!mode, mode, user: (db.settings.gh && db.settings.gh.user) || "", dir: db.settings.syncDir || "", last: syncInfo.last, error: syncInfo.error, devices: devs, me: os.hostname(),
+    login: { stage: ghLogin.stage, code: ghLogin.code, uri: ghLogin.uri, error: ghLogin.error, user: ghLogin.user } };
 }
 function syncSkip() {
   const s = [];
@@ -306,7 +309,14 @@ function localSyncState() {
 }
 function ownSyncFile() { return path.join(db.settings.syncDir, "dev-" + db.settings.deviceId + ".json"); }
 function scheduleSyncWrite() {
-  if (!db || !db.settings.syncDir) return;
+  if (!db) return;
+  if (ghOn()) {
+    // No GitHub, grava no máximo a cada 20 s para não passar dos limites da API.
+    clearTimeout(syncWriteT);
+    syncWriteT = setTimeout(ghWrite, Math.max(4000, 20000 - (Date.now() - ghLastWriteAt)));
+    return;
+  }
+  if (!db.settings.syncDir) return;
   clearTimeout(syncWriteT);
   syncWriteT = setTimeout(syncWrite, 2500);
 }
@@ -342,16 +352,7 @@ function syncRead() {
       try { doc = LU.parseSyncDoc(fs.readFileSync(full, "utf8")); } catch (e) { doc = null; }
       if (!doc) continue;
       syncSeen[name] = st.mtimeMs;
-      if (doc.device && doc.device.id && doc.device.id !== "inicial") syncInfo.devices[doc.device.id] = { name: doc.device.name || "Aparelho", kind: doc.device.kind || "pc", savedAt: doc.savedAt };
-      const res = LU.mergeSync(Object.assign({}, localSyncState(), { tasks: db.tasks, clips: db.clips }), doc, { skip: syncSkip() });
-      if (res.changed) {
-        db.categories = res.state.categories; db.links = res.state.links;
-        if (db.settings.syncTasks) db.tasks = res.state.tasks;
-        if (db.settings.syncClips) db.clips = res.state.clips;
-        db.notes = res.state.notes;
-        db.del = res.state.del;
-        changed = true;
-      }
+      if (applyDoc(doc)) changed = true;
     }
     // Limpeza: de cada celular, fica só o arquivo mais novo (os antigos já foram juntados).
     const now = Date.now();
@@ -367,21 +368,208 @@ function syncRead() {
   } catch (e) {
     syncInfo.error = "Erro ao ler a pasta de sincronização: " + (e.code || e.message);
   } finally { syncBusy = false; }
-  if (changed) {
-    trimClips();
-    db.updatedAt = new Date().toISOString();
-    save(); broadcast(); ensureIcons();
-    syncNoteWindows();
-    processPendingAI();
-  }
+  finishMerge(changed);
   return changed;
 }
-function syncNow() {
+/* Junta o arquivo de outro aparelho com os dados daqui. */
+function applyDoc(doc) {
+  if (doc.device && doc.device.id && doc.device.id !== "inicial") syncInfo.devices[doc.device.id] = { name: doc.device.name || "Aparelho", kind: doc.device.kind || "pc", savedAt: doc.savedAt };
+  const res = LU.mergeSync(Object.assign({}, localSyncState(), { tasks: db.tasks, clips: db.clips }), doc, { skip: syncSkip() });
+  if (!res.changed) return false;
+  db.categories = res.state.categories; db.links = res.state.links;
+  if (db.settings.syncTasks) db.tasks = res.state.tasks;
+  if (db.settings.syncClips) db.clips = res.state.clips;
+  db.notes = res.state.notes;
+  db.del = res.state.del;
+  return true;
+}
+function finishMerge(changed) {
+  if (!changed) return;
+  trimClips();
+  db.updatedAt = new Date().toISOString();
+  save(); broadcast(); ensureIcons();
+  syncNoteWindows();
+  processPendingAI();
+}
+function ownDoc() {
+  return LU.syncDoc(Object.assign({}, localSyncState(), { del: LU.gcDel(db.del, 90) }), { id: db.settings.deviceId, name: os.hostname(), kind: "pc" });
+}
+async function syncNow() {
+  if (ghOn()) {
+    await ghRead(true);
+    await ghWrite();
+    broadcast();
+    return { ok: !syncInfo.error, error: syncInfo.error };
+  }
   if (!db.settings.syncDir) return { ok: false, code: "off" };
   syncRead();
   syncWrite();
   broadcast();
   return { ok: !syncInfo.error, error: syncInfo.error };
+}
+
+/* ---------------- sincronização pelo GitHub ---------------- */
+const GH = require("./ghsync");
+const GH_CLIENT_ID = process.env.CAIS_GH_CLIENT_ID || "Ov23liEcJ74nNPbVmgJo";
+const gh = GH.create((u, o) => net.fetch(u, o));
+let ghEtag = "", ghSeen = {}, ghBusy = false, ghLastSent = "", ghLastWriteAt = 0, ghPendingToken = "";
+const ghLogin = { stage: "idle", code: "", uri: "", error: "", user: "" };
+function encStr(s) {
+  if (!s) return "";
+  if (safeStorage.isEncryptionAvailable()) return "enc:" + safeStorage.encryptString(s).toString("base64");
+  return "raw:" + Buffer.from(s, "utf8").toString("base64");
+}
+function decStr(v) {
+  try {
+    if (String(v).startsWith("enc:")) return safeStorage.decryptString(Buffer.from(v.slice(4), "base64"));
+    if (String(v).startsWith("raw:")) return Buffer.from(v.slice(4), "base64").toString("utf8");
+  } catch (e) {}
+  return "";
+}
+function ghOn() { return !!(db && db.settings.gh && db.settings.gh.gistId); }
+function ghCreds() { const g = db.settings.gh || {}; return { token: decStr(g.token), key: decStr(g.key), gistId: g.gistId, user: g.user || "" }; }
+function ownGhFile() { return "dev-" + db.settings.deviceId + ".cais"; }
+function ghErrText(e) {
+  if (e && (e.status === 401 || e.status === 403)) return "O GitHub recusou o acesso. Desconecte e conecte de novo.";
+  if (e && e.status === 404) return "A sincronização não existe mais no GitHub. Desconecte e conecte de novo.";
+  return "Sem conexão com o GitHub agora. Tento de novo sozinho.";
+}
+function setGh(c) {
+  db.settings.gh = { gistId: c.gistId, user: c.user || "", token: encStr(c.token), key: encStr(c.key) };
+  db.settings.syncDir = "";
+  ghEtag = ""; ghSeen = {}; ghLastSent = ""; syncInfo.error = ""; syncInfo.devices = {};
+  Object.assign(ghLogin, { stage: "idle", code: "", uri: "", error: "" });
+  save(); broadcast();
+  syncNow();
+}
+async function ghRead(force) {
+  if (!ghOn() || ghBusy) return false;
+  ghBusy = true;
+  let changed = false;
+  try {
+    const c = ghCreds();
+    const r = await gh.readAll(c.token, c.gistId, force ? "" : ghEtag);
+    if (!r.notModified) {
+      ghEtag = r.etag || "";
+      const own = ownGhFile();
+      for (const name of Object.keys(r.files)) {
+        if (name === own || ghSeen[name] === r.files[name]) continue;
+        ghSeen[name] = r.files[name];
+        let doc = null;
+        try { doc = LU.parseSyncDoc(GH.decrypt(c.key, r.files[name])); } catch (e) { doc = null; }
+        if (doc && applyDoc(doc)) changed = true;
+      }
+    }
+    syncInfo.last = Date.now();
+    if (syncInfo.error) { syncInfo.error = ""; broadcast(); }
+  } catch (e) {
+    syncInfo.error = ghErrText(e); broadcast();
+  } finally { ghBusy = false; }
+  finishMerge(changed);
+  return changed;
+}
+async function ghWrite() {
+  if (!ghOn()) return;
+  const doc = ownDoc();
+  const cmp = JSON.stringify(Object.assign({}, doc, { savedAt: "" }));
+  if (cmp === ghLastSent) return;
+  const c = ghCreds();
+  try {
+    await gh.writeFile(c.token, c.gistId, ownGhFile(), GH.encrypt(c.key, JSON.stringify(doc)));
+    ghLastSent = cmp; ghLastWriteAt = Date.now();
+    syncInfo.last = Date.now();
+    if (syncInfo.error) { syncInfo.error = ""; broadcast(); }
+  } catch (e) {
+    syncInfo.error = ghErrText(e); broadcast();
+    scheduleSyncWrite();
+  }
+}
+async function ghStartLogin() {
+  if (!/^Ov|^Iv/.test(GH_CLIENT_ID)) { Object.assign(ghLogin, { stage: "error", error: "O login pelo GitHub ainda não foi configurado neste app." }); broadcast(); return; }
+  Object.assign(ghLogin, { stage: "working", code: "", uri: "", error: "" }); broadcast();
+  let d;
+  try { d = await gh.deviceStart(GH_CLIENT_ID); }
+  catch (e) { Object.assign(ghLogin, { stage: "error", error: "Não consegui falar com o GitHub. Confira a internet." }); broadcast(); return; }
+  Object.assign(ghLogin, { stage: "code", code: d.user_code, uri: d.verification_uri });
+  broadcast();
+  shell.openExternal(d.verification_uri);
+  let wait = (d.interval || 5) * 1000;
+  const until = Date.now() + (d.expires_in || 900) * 1000;
+  const myCode = d.user_code;
+  while (Date.now() < until && ghLogin.code === myCode && ghLogin.stage === "code") {
+    await new Promise(r => setTimeout(r, wait));
+    if (ghLogin.code !== myCode || ghLogin.stage !== "code") return;
+    let r;
+    try { r = await gh.devicePoll(GH_CLIENT_ID, d.device_code); } catch (e) { continue; }
+    if (r.token) return ghAfterLogin(r.token);
+    if (r.error === "slow_down") wait += 5000;
+    else if (r.error === "access_denied") { Object.assign(ghLogin, { stage: "error", code: "", error: "O acesso foi negado no GitHub." }); broadcast(); return; }
+    else if (r.error !== "authorization_pending") break;
+  }
+  if (ghLogin.code === myCode) { Object.assign(ghLogin, { stage: "error", code: "", error: "O código expirou. Tente de novo." }); broadcast(); }
+}
+async function ghAfterLogin(token) {
+  Object.assign(ghLogin, { stage: "working", code: "", uri: "" }); broadcast();
+  try {
+    const u = await gh.user(token);
+    const existing = await gh.findGist(token);
+    if (existing) {
+      ghPendingToken = token;
+      Object.assign(ghLogin, { stage: "exists", user: u.login || "" }); broadcast();
+      return;
+    }
+    const key = GH.newKey();
+    const gistId = await gh.createGist(token, key);
+    setGh({ token, key, gistId, user: u.login || "" });
+  } catch (e) {
+    Object.assign(ghLogin, { stage: "error", error: "Não consegui criar a sincronização no GitHub." }); broadcast();
+  }
+}
+/* Já havia uma sincronização nessa conta, mas a chave está em outro aparelho: apaga e começa de novo. */
+async function ghRecreate() {
+  const token = ghPendingToken;
+  if (!token) return { ok: false };
+  Object.assign(ghLogin, { stage: "working" }); broadcast();
+  try {
+    const old = await gh.findGist(token);
+    if (old) await gh.deleteGist(token, old);
+    const key = GH.newKey();
+    const gistId = await gh.createGist(token, key);
+    const u = await gh.user(token);
+    ghPendingToken = "";
+    setGh({ token, key, gistId, user: u.login || "" });
+    return { ok: true };
+  } catch (e) {
+    Object.assign(ghLogin, { stage: "error", error: "Não consegui recriar a sincronização." }); broadcast();
+    return { ok: false };
+  }
+}
+async function ghUsePairCode(code) {
+  const p = GH.parsePairCode(code);
+  if (!p) return { ok: false, error: "Esse código não é do Cais. Copie de novo no outro aparelho." };
+  try {
+    if (!(await gh.checkKey(p.token, p.gistId, p.key))) throw new Error("chave");
+  } catch (e) {
+    return { ok: false, error: e.status === 401 ? "Esse código não vale mais. Gere outro no aparelho já conectado." : "Não consegui conectar com esse código." };
+  }
+  ghPendingToken = "";
+  setGh(p);
+  return { ok: true };
+}
+async function ghPairInfo() {
+  if (!ghOn()) return { ok: false };
+  const c = ghCreds();
+  const code = GH.makePairCode(c);
+  let qr = "";
+  try { qr = await require("qrcode").toDataURL(code, { margin: 1, width: 280, errorCorrectionLevel: "M" }); } catch (e) {}
+  return { ok: true, code, qr };
+}
+function ghOff() {
+  delete db.settings.gh;
+  ghEtag = ""; ghSeen = {}; ghLastSent = ""; ghPendingToken = "";
+  syncInfo.error = ""; syncInfo.devices = {};
+  Object.assign(ghLogin, { stage: "idle", code: "", uri: "", error: "", user: "" });
+  save(); broadcast();
 }
 
 /* ---------------- ícones dos sites ---------------- */
@@ -655,7 +843,7 @@ function createManager(show) {
   guardNavigation(managerWin);
   managerWin.loadFile(path.join(__dirname, "manager", "index.html"));
   managerWin.once("ready-to-show", () => { if (show) managerWin.show(); });
-  managerWin.on("focus", () => { if (db.settings.syncDir) syncRead(); });
+  managerWin.on("focus", () => { if (ghOn()) ghRead(); else if (db.settings.syncDir) syncRead(); });
   managerWin.on("close", e => {
     if (quitting) return;
     e.preventDefault();
@@ -857,7 +1045,7 @@ function registerIpc() {
     if ("media" in patch) { if (patch.media) startMedia(); else { MEDIA.stop(); sendNotch("media", { state: { has: false }, artKey: "", art: "" }); } }
     if ("notchW" in patch || "notchH" in patch) previewNotch();
     if ("favicons" in patch && patch.favicons) ensureIcons();
-    if ("syncTasks" in patch || "syncClips" in patch) { syncSeen = {}; syncNow(); }
+    if ("syncTasks" in patch || "syncClips" in patch) { syncSeen = {}; ghSeen = {}; syncNow(); }
     if ("notch" in patch) applyNotchVisibility();
     if ("startWithWindows" in patch) applyLogin();
     if (("focusMin" in patch || "breakMin" in patch) && !pomo.running) pomo.remaining = dur(pomo.mode);
@@ -970,7 +1158,12 @@ function registerIpc() {
     if (r.canceled || !r.filePaths[0]) return { ok: false, code: "canceled" };
     return setSyncDir(r.filePaths[0]);
   });
-  ipcMain.handle("sync:off", () => { db.settings.syncDir = ""; syncInfo.error = ""; save(); broadcast(); return { ok: true }; });
+  ipcMain.handle("sync:off", () => { db.settings.syncDir = ""; ghOff(); return { ok: true }; });
+  ipcMain.handle("gh:login", () => { ghStartLogin(); return { ok: true }; });
+  ipcMain.handle("gh:cancel", () => { Object.assign(ghLogin, { stage: "idle", code: "", uri: "", error: "" }); ghPendingToken = ""; broadcast(); return { ok: true }; });
+  ipcMain.handle("gh:recreate", () => ghRecreate());
+  ipcMain.handle("gh:pair", (e, code) => ghUsePairCode(code));
+  ipcMain.handle("gh:pairInfo", () => ghPairInfo());
   ipcMain.handle("sync:now", () => syncNow());
   ipcMain.handle("update:check", () => { checkUpdates(true); return updatePublic(); });
   ipcMain.handle("update:install", () => { installUpdate(); return { ok: true }; });
@@ -1008,8 +1201,8 @@ if (gotLock) {
     if (FS.available()) setInterval(fullscreenTick, 1000);
     setInterval(checkTasks, 10000);
     setInterval(shelfCheck, 30000);
-    setInterval(() => { if (db.settings.syncDir) { syncRead(); } }, 20000);
-    if (db.settings.syncDir) setTimeout(syncNow, 1500);
+    setInterval(() => { if (ghOn()) ghRead(); else if (db.settings.syncDir) syncRead(); }, 30000);
+    if (ghOn() || db.settings.syncDir) setTimeout(syncNow, 1500);
     ensureIcons();
     nativeTheme.on("updated", () => {
       if (managerWin && !managerWin.isDestroyed()) { try { managerWin.setTitleBarOverlay(themeColors().overlay); managerWin.setBackgroundColor(themeColors().bg); } catch (e) {} }

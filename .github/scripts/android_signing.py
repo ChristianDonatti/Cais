@@ -60,6 +60,9 @@ elif groovy.exists():
 else:
     sys.exit("Não achei o build.gradle em " + str(app))
 
+# A câmera do leitor de QR code (mobile_scanner) pede Android 7 ou mais novo.
+s = re.sub(r"minSdk\s*=\s*flutter\.minSdkVersion", "minSdk = 24", s)
+s = re.sub(r"minSdkVersion\s+flutter\.minSdkVersion", "minSdkVersion 24", s)
 if not (n1 and n2):
     sys.exit("O modelo do flutter create mudou: não consegui ligar a assinatura em " + str(f))
 f.write_text(s)

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../state.dart';
 import '../util.dart';
 import 'common.dart';
+import 'scan.dart';
 import '../update.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -26,23 +27,21 @@ class SettingsSheet extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('Sincronização', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
               const SizedBox(height: 6),
-              Text('Usa a pasta “Links Uteis Sync” do seu Google Drive, a mesma dos PCs.', style: TextStyle(color: cs.onSurfaceVariant)),
+              Text('Mantém os mesmos links, notas, tarefas e copiados dos seus PCs. Os dados ficam no seu GitHub, criptografados.', style: TextStyle(color: cs.onSurfaceVariant)),
               const SizedBox(height: 16),
               if (!app.signedIn) ...[
                 if (app.syncMsg.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(app.syncMsg, style: TextStyle(color: cs.error))),
-                FilledButton.icon(
-                  icon: const Icon(Icons.login),
-                  label: const Text('Entrar com o Google'),
-                  onPressed: () async {
-                    final err = await app.signIn();
-                    if (err != null && context.mounted) toast(context, err);
-                  },
-                ),
+                Text('No PC, abra Configurações > Sincronização > Conectar outro aparelho. Depois:', style: TextStyle(color: cs.onSurfaceVariant)),
+                const SizedBox(height: 12),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  FilledButton.icon(icon: const Icon(Icons.qr_code_scanner), label: const Text('Ler QR code do PC'), onPressed: () => scanPairCode(context)),
+                  OutlinedButton.icon(icon: const Icon(Icons.content_paste), label: const Text('Colar código'), onPressed: () => pastePairCode(context)),
+                ]),
               ] else ...[
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: const CircleAvatar(child: Icon(Icons.person_outline)),
-                  title: Text(app.drive.email ?? 'Conta Google'),
+                  leading: const CircleAvatar(child: Icon(Icons.cloud_done_outlined)),
+                  title: Text(app.gh.user.isEmpty ? 'GitHub' : 'GitHub: ${app.gh.user}'),
                   subtitle: Text(switch (app.status) {
                     SyncStatus.syncing => 'Sincronizando…',
                     SyncStatus.error => app.syncMsg,
@@ -53,7 +52,7 @@ class SettingsSheet extends StatelessWidget {
                 Row(children: [
                   FilledButton.icon(onPressed: app.status == SyncStatus.syncing ? null : app.sync, icon: const Icon(Icons.sync), label: const Text('Sincronizar agora')),
                   const SizedBox(width: 8),
-                  OutlinedButton(onPressed: app.signOut, child: const Text('Sair')),
+                  OutlinedButton(onPressed: app.signOut, child: const Text('Desconectar')),
                 ]),
                 if (devs.isNotEmpty) ...[
                   const SizedBox(height: 18),

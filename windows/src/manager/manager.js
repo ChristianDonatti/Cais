@@ -673,15 +673,33 @@ function openSettings() {
   $("#s-sync", m).addEventListener("click", function (e) {
     var b = e.target.closest("[data-sy]"); if (!b) return;
     var k = b.dataset.sy, msg = $("#s-sync-msg", m);
-    var done = function (r) {
-      if (r && r.ok) { toast(k === "off" ? "Sincronização desligada" : "Sincronização ligada"); }
-      else if (r && r.code === "no_drive") { if (msg) msg.textContent = "Não achei o Google Drive para computador neste PC. Instale e entre na sua conta (drive.google.com/download), ou clique em Escolher pasta."; }
-      else if (r && r.code !== "canceled") { if (msg) msg.textContent = "Não deu para usar essa pasta" + (r.message ? ": " + r.message : "."); }
-    };
-    if (k === "drive") api.syncUseDrive().then(done);
-    if (k === "choose") api.syncChoose().then(done);
-    if (k === "off") api.syncOff().then(done);
-    if (k === "now") { b.disabled = true; b.textContent = "Sincronizando…"; api.syncNow().then(function () { b.disabled = false; b.textContent = "Sincronizar agora"; toast("Sincronizado"); }); }
+    var say = function (t) { if (msg) msg.textContent = t || ""; };
+    if (k === "gh") { syncUi.codeOpen = false; syncUi.reset = false; say(""); api.ghLogin(); }
+    if (k === "cancel") { syncUi.codeOpen = false; syncUi.reset = false; say(""); api.ghCancel(); renderSyncBox(); }
+    if (k === "copy-login") { api.copyText(b.dataset.v); toast("Código copiado"); }
+    if (k === "open-login") api.openUrl(b.dataset.v);
+    if (k === "have-code") { syncUi.codeOpen = true; renderSyncBox(); var t = $("#s-paircode", m); if (t) t.focus(); }
+    if (k === "use-code") {
+      var t = $("#s-paircode", m), v = t ? t.value.trim() : "";
+      if (!v) { say("Cole o código do outro aparelho."); return; }
+      b.disabled = true; b.textContent = "Conectando…";
+      api.ghPair(v).then(function (r) {
+        b.disabled = false; b.textContent = "Conectar";
+        if (r && r.ok) { syncUi.codeOpen = false; toast("Sincronização ligada"); renderSyncBox(); }
+        else say((r && r.error) || "Não deu para conectar.");
+      });
+    }
+    if (k === "reset") {
+      if (!syncUi.reset) { syncUi.reset = true; renderSyncBox(); return; }
+      syncUi.reset = false; api.ghRecreate();
+    }
+    if (k === "pair") {
+      if (syncUi.pair) { syncUi.pair = null; renderSyncBox(); return; }
+      api.ghPairInfo().then(function (r) { if (r && r.ok) { syncUi.pair = r; renderSyncBox(); } });
+    }
+    if (k === "copy-pair") { api.copyText(syncUi.pair && syncUi.pair.code); toast("Código copiado. Cole no outro aparelho."); }
+    if (k === "off") { syncUi.pair = null; api.syncOff().then(function () { toast("Sincronização desligada"); }); }
+    if (k === "now") { b.disabled = true; b.textContent = "Sincronizando…"; api.syncNow().then(function (r) { b.disabled = false; b.textContent = "Sincronizar agora"; toast(r && r.ok ? "Sincronizado" : "Não deu para sincronizar agora"); }); }
   });
   $("#s-stasks", m).addEventListener("change", function (e) { api.setSettings({ syncTasks: e.target.checked }); });
   $("#s-sclips", m).addEventListener("change", function (e) { api.setSettings({ syncClips: e.target.checked }); });
@@ -761,27 +779,66 @@ function agoTxt(ms) {
   if (d < 60) return "agora há pouco"; if (d < 3600) return "há " + Math.floor(d / 60) + " min";
   if (d < 86400) return "há " + Math.floor(d / 3600) + " h"; return "há " + Math.floor(d / 86400) + " dias";
 }
+var syncUi = { codeOpen: false, reset: false, pair: null };
 function renderSyncBox() {
   var box = modalEl && $("#s-sync", modalEl); if (!box) return;
   var sy = (lastState && lastState.sync) || { on: false };
+  var lg = sy.login || { stage: "idle" };
   var keepMsg = $("#s-sync-msg", box) ? $("#s-sync-msg", box).textContent : "";
-  if (!sy.on) {
-    box.innerHTML = '<p class="hint">Mantém os mesmos links, coleções' + ' e listas em todos os seus PCs pelo Google Drive. Precisa do Google Drive para computador instalado. No celular, use o app Cais para Android (ou a página no Claude): eles usam a mesma pasta do Drive.</p>' +
-      '<div class="key-row"><button class="btn primary" type="button" data-sy="drive">Usar o Google Drive</button><button class="btn" type="button" data-sy="choose">Escolher pasta…</button></div>' +
-      '<p class="warn" id="s-sync-msg">' + esc(keepMsg) + '</p>';
+  var keepCode = $("#s-paircode", box) ? $("#s-paircode", box).value : "";
+  var codeBox = function () {
+    return syncUi.codeOpen ? '<div class="paste-code"><textarea class="input mono-in" id="s-paircode" rows="3" placeholder="Cole aqui o código que começa com CAIS1:" spellcheck="false">' + esc(keepCode) + '</textarea>' +
+      '<div class="key-row"><button class="btn primary" type="button" data-sy="use-code">Conectar</button><button class="btn" type="button" data-sy="cancel">Cancelar</button></div></div>' : "";
+  };
+  var html = "";
+  if (sy.mode !== "github") {
+    if (sy.mode === "folder") {
+      html += '<div class="set-row" style="display:block"><div class="txt"><strong>Usando uma pasta</strong><span class="mono-in" style="word-break:break-all">' + esc(sy.dir) + '</span>' +
+        '<span>Troque pelo GitHub para não depender do Google Drive para computador.</span></div></div>';
+    } else {
+      html += '<p class="hint">Mantém links, notas, tarefas e copiados iguais nos seus PCs e no celular. Os dados ficam num gist secreto da sua conta do GitHub, criptografados: só os seus aparelhos conseguem ler.</p>';
+    }
+    if (lg.stage === "code") {
+      html += '<div class="ghlogin"><p>No navegador, entre no GitHub e digite este código:</p><div class="ghcode">' + esc(lg.code) + '</div>' +
+        '<p class="hint">Esperando você aprovar…</p>' +
+        '<div class="key-row"><button class="btn" type="button" data-sy="copy-login" data-v="' + esc(lg.code) + '">Copiar código</button><button class="btn" type="button" data-sy="open-login" data-v="' + esc(lg.uri) + '">Abrir o GitHub</button><button class="btn" type="button" data-sy="cancel">Cancelar</button></div></div>';
+    } else if (lg.stage === "working") {
+      html += '<p class="hint">Conectando ao GitHub…</p>';
+    } else if (lg.stage === "exists") {
+      html += '<div class="ghlogin"><p><strong>A conta ' + esc(lg.user) + ' já tem uma sincronização do Cais.</strong></p>' +
+        '<p class="hint">Para usar a mesma, abra Configurações num aparelho já conectado, clique em <strong>Conectar outro aparelho</strong> e cole o código aqui.</p>' +
+        (syncUi.codeOpen ? codeBox() : '<div class="key-row"><button class="btn primary" type="button" data-sy="have-code">Colar código</button>' +
+          '<button class="btn ' + (syncUi.reset ? "danger solid" : "danger") + '" type="button" data-sy="reset">' + (syncUi.reset ? "Confirmar: apagar a antiga" : "Começar do zero") + '</button>' +
+          '<button class="btn" type="button" data-sy="cancel">Cancelar</button></div>') +
+        (syncUi.reset ? '<p class="warn">Apaga a sincronização antiga no GitHub. Os dados deste PC continuam aqui, e os outros aparelhos vão precisar conectar de novo.</p>' : '') + '</div>';
+    } else {
+      if (lg.stage === "error" && lg.error) keepMsg = lg.error;
+      html += syncUi.codeOpen ? codeBox() :
+        '<div class="key-row"><button class="btn primary" type="button" data-sy="gh">Entrar com o GitHub</button><button class="btn" type="button" data-sy="have-code">Tenho um código</button>' +
+        (sy.mode === "folder" ? '<button class="btn danger" type="button" data-sy="off">Desligar</button>' : '') + '</div>';
+      if (!syncUi.codeOpen) html += '<p class="hint" style="margin-top:6px">Primeiro aparelho: entre com o GitHub. Os outros: use o código ou o QR code de um aparelho já conectado.</p>';
+    }
+    box.innerHTML = html + '<p class="warn" id="s-sync-msg">' + esc(keepMsg) + '</p>';
     return;
   }
   var devs = (sy.devices || []).map(function (d) {
     return '<li><strong>' + esc(d.name || "Aparelho") + '</strong> <span>' + (d.kind === "celular" ? "celular" : "PC") + ', ' + esc(agoTxt(Date.parse(d.savedAt))) + '</span></li>';
   }).join("");
-  box.innerHTML = '<div class="set-row" style="display:block"><div class="txt"><strong>' + (sy.error ? "Com problema" : "Ligada") + '</strong>' +
-      '<span class="mono-in" style="word-break:break-all">' + esc(sy.dir) + '</span>' +
+  html = '<div class="set-row" style="display:block"><div class="txt"><strong>' + (sy.error ? "Com problema" : "Ligada") + '</strong>' +
+      '<span>Pelo GitHub' + (sy.user ? ", conta " + esc(sy.user) : "") + '. Dados criptografados.</span>' +
       '<span>Última sincronização: ' + esc(agoTxt(sy.last)) + '</span></div>' +
       (sy.error ? '<p class="warn" style="margin:6px 0 0">' + esc(sy.error) + '</p>' : '') +
-      (devs ? '<ul class="devs">' + devs + '</ul>' : '<p class="hint" style="margin:6px 0 0">Ainda não apareceu outro aparelho nesta pasta.</p>') +
+      (devs ? '<ul class="devs">' + devs + '</ul>' : '<p class="hint" style="margin:6px 0 0">Ainda não apareceu outro aparelho. Use Conectar outro aparelho.</p>') +
     '</div>' +
-    '<div class="key-row" style="margin:4px 0 8px"><button class="btn primary" type="button" data-sy="now">Sincronizar agora</button><button class="btn" type="button" data-sy="choose">Trocar pasta…</button><button class="btn danger" type="button" data-sy="off">Desligar</button></div>' +
-    '<p class="warn" id="s-sync-msg">' + esc(keepMsg) + '</p>';
+    '<div class="key-row" style="margin:4px 0 8px"><button class="btn primary" type="button" data-sy="pair">' + (syncUi.pair ? "Esconder código" : "Conectar outro aparelho") + '</button><button class="btn" type="button" data-sy="now">Sincronizar agora</button><button class="btn danger" type="button" data-sy="off">Desligar</button></div>';
+  if (syncUi.pair) {
+    html += '<div class="pairbox">' + (syncUi.pair.qr ? '<img src="' + syncUi.pair.qr + '" alt="QR code para conectar outro aparelho">' : '') +
+      '<div><p><strong>No celular:</strong> abra o Cais, toque em Sincronização e em Ler QR code.</p>' +
+      '<p><strong>Em outro PC:</strong> em Configurações, clique em Tenho um código e cole.</p>' +
+      '<div class="key-row"><button class="btn" type="button" data-sy="copy-pair">Copiar código</button></div>' +
+      '<p class="warn">Quem tiver este código consegue ler seus dados. Não mande para ninguém.</p></div></div>';
+  }
+  box.innerHTML = html + '<p class="warn" id="s-sync-msg">' + esc(keepMsg) + '</p>';
 }
 function renderUpdBox() {
   var box = modalEl && $("#s-upd", modalEl); if (!box) return;

@@ -1,10 +1,10 @@
-// Estado do app: dados locais, alterações e sincronização com o Drive.
+// Estado do app: dados locais, alterações e sincronização pelo GitHub.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
-import 'drive.dart';
+import 'gh.dart';
 import 'sync.dart';
 import 'util.dart';
 
@@ -21,17 +21,16 @@ const categoryColors = ['#2f45d6', '#0e8a6c', '#c2410c', '#a21caf', '#b7791f', '
 enum SyncStatus { off, syncing, ok, error }
 
 class AppState extends ChangeNotifier {
-  final drive = DriveService();
+  final gh = GhSync();
   Map<String, dynamic> data = emptyData();
   String devId = '';
-  String? folderId;
-  String? ownFileId;
   Map<String, String> seen = {};
   Map<String, Map<String, String>> devices = {};
   SyncStatus status = SyncStatus.off;
   String syncMsg = '';
   DateTime? lastSync;
-  bool signedIn = false;
+  bool get signedIn => gh.connected;
+  bool _wroteOnce = false;
   bool _dirty = false, _syncing = false, _again = false;
   Timer? _writeTimer, _saveTimer;
   File? _file;
@@ -61,8 +60,6 @@ class AppState extends ChangeNotifier {
         final j = jsonDecode(await _file!.readAsString()) as Map<String, dynamic>;
         data = normalizeData(j['data']);
         devId = (j['devId'] ?? '').toString();
-        folderId = j['folderId'] as String?;
-        ownFileId = j['ownFileId'] as String?;
         seen = Map<String, String>.from((j['seen'] as Map?) ?? {});
         _dirty = j['dirty'] == true;
       } catch (_) {
@@ -71,7 +68,7 @@ class AppState extends ChangeNotifier {
     }
     if (devId.isEmpty) devId = newId('and').replaceAll(RegExp(r'[^a-z0-9-]'), '');
     notifyListeners();
-    signedIn = await drive.signInSilently();
+    await gh.load();
     notifyListeners();
     if (signedIn) sync();
   }
@@ -82,7 +79,7 @@ class AppState extends ChangeNotifier {
       final f = _file;
       if (f == null) return;
       final tmp = File('${f.path}.tmp');
-      await tmp.writeAsString(jsonEncode({'data': data, 'devId': devId, 'folderId': folderId, 'ownFileId': ownFileId, 'seen': seen, 'dirty': _dirty}));
+      await tmp.writeAsString(jsonEncode({'data': data, 'devId': devId, 'seen': seen, 'dirty': _dirty}));
       await tmp.rename(f.path);
     });
   }
@@ -262,29 +259,32 @@ class AppState extends ChangeNotifier {
   }
 
   // ---------------- conta e sincronização ----------------
-  Future<String?> signIn() async {
-    final err = await drive.signIn();
-    signedIn = err == null;
-    if (signedIn) {
-      folderId = null;
-      sync();
+  /// Conecta com o código (ou QR) de um PC. Devolve null se deu certo, ou o motivo.
+  Future<String?> connect(String code) async {
+    final err = await gh.connect(code);
+    if (err == null) {
+      seen = {};
+      devices = {};
+      _wroteOnce = false;
+      syncMsg = '';
+      _saveLocal();
+      notifyListeners();
+      await sync(force: true);
     }
-    notifyListeners();
     return err;
   }
 
   Future<void> signOut() async {
-    await drive.signOut();
-    signedIn = false;
+    await gh.disconnect();
     status = SyncStatus.off;
-    folderId = null;
-    ownFileId = null;
     seen = {};
+    devices = {};
+    syncMsg = '';
     _saveLocal();
     notifyListeners();
   }
 
-  Future<void> sync() async {
+  Future<void> sync({bool force = false}) async {
     if (!signedIn) return;
     if (_syncing) {
       _again = true;
@@ -295,44 +295,41 @@ class AppState extends ChangeNotifier {
     status = SyncStatus.syncing;
     notifyListeners();
     try {
-      final api = await drive.api();
-      if (api == null) {
-        signedIn = false;
-        status = SyncStatus.off;
-        syncMsg = 'Entre de novo com a sua conta Google.';
-        return;
-      }
-      folderId ??= await drive.findOrCreateFolder(api);
-      final ownName = 'dev-$devId.json';
-      final files = await drive.listFiles(api, folderId!);
+      final ownName = 'dev-$devId.cais';
+      final files = await gh.readAll(force: force);
       var changed = false;
-      for (final f in files) {
-        if (!RegExp(r'^(dev|cel)-.+\.json$').hasMatch(f.name)) continue;
-        if (f.name == ownName) {
-          ownFileId ??= f.id;
-          continue;
-        }
-        if (seen[f.id] == f.modified) continue;
-        final doc = parseSyncDoc(await drive.download(api, f.id));
-        seen[f.id] = f.modified;
-        if (doc == null) continue;
-        final dev = doc['device'];
-        if (dev is Map && dev['id'] != null && dev['id'] != 'inicial') {
-          devices[dev['id'].toString()] = {'name': (dev['name'] ?? 'Aparelho').toString(), 'kind': (dev['kind'] ?? 'pc').toString(), 'savedAt': (doc['savedAt'] ?? '').toString()};
-        }
-        final r = mergeSync(data, doc);
-        if (r.changed) {
-          for (final k in syncKeys) {
-            data[k] = r.state[k];
+      if (files != null) {
+        for (final e in files.entries) {
+          if (e.key == ownName) continue;
+          final sig = '${e.value.length}:${e.value.hashCode}';
+          if (seen[e.key] == sig) continue;
+          seen[e.key] = sig;
+          Map<String, dynamic>? doc;
+          try {
+            doc = parseSyncDoc(await decryptText(gh.key, e.value));
+          } catch (_) {
+            doc = null;
           }
-          data['del'] = r.state['del'];
-          changed = true;
+          if (doc == null) continue;
+          final dev = doc['device'];
+          if (dev is Map && dev['id'] != null && dev['id'] != 'inicial') {
+            devices[dev['id'].toString()] = {'name': (dev['name'] ?? 'Aparelho').toString(), 'kind': (dev['kind'] ?? 'pc').toString(), 'savedAt': (doc['savedAt'] ?? '').toString()};
+          }
+          final r = mergeSync(data, doc);
+          if (r.changed) {
+            for (final k in syncKeys) {
+              data[k] = r.state[k];
+            }
+            data['del'] = r.state['del'];
+            changed = true;
+          }
         }
       }
-      if (_dirty || changed || ownFileId == null) {
+      if (_dirty || changed || !_wroteOnce) {
         final doc = syncDoc(data, {'id': devId, 'name': 'Celular Android', 'kind': 'celular'});
-        ownFileId = await drive.writeOwn(api, folderId!, ownFileId, ownName, jsonEncode(doc));
+        await gh.writeFile(ownName, await encryptText(gh.key, jsonEncode(doc)));
         _dirty = false;
+        _wroteOnce = true;
       }
       lastSync = DateTime.now();
       status = SyncStatus.ok;
@@ -340,11 +337,15 @@ class AppState extends ChangeNotifier {
       if (changed) data['updatedAt'] = DateTime.now().toUtc().toIso8601String();
     } catch (e) {
       status = SyncStatus.error;
-      final s = e.toString();
-      syncMsg = s.contains('SocketException') || s.contains('ClientException')
-          ? 'Sem internet. Tento de novo depois.'
-          : (s.contains('401') || s.contains('invalid_token') ? 'A sessão do Google expirou. Toque em Sincronizar agora.' : 'Erro ao sincronizar: $s');
-      if (s.contains('401') || s.contains('invalid_token')) drive.resetClient();
+      if (e is GhError && (e.status == 401 || e.status == 403)) {
+        syncMsg = 'O GitHub recusou o acesso. Desconecte e leia o QR code do PC de novo.';
+      } else if (e is GhError && e.status == 404) {
+        syncMsg = 'A sincronização não existe mais no GitHub. Desconecte e conecte de novo.';
+      } else if (e is SocketException || e.toString().contains('ClientException') || e.toString().contains('TimeoutException')) {
+        syncMsg = 'Sem internet. Tento de novo depois.';
+      } else {
+        syncMsg = 'Erro ao sincronizar: $e';
+      }
     } finally {
       _syncing = false;
       _saveLocal();

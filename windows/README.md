@@ -27,12 +27,13 @@ Ao salvar um link, o app abre a página e pega o nome e a descrição do própri
 
 ## Sincronizar entre aparelhos
 
-1. Instale o **Google Drive para computador** em cada PC e entre na sua conta.
-2. No app, abra **Configurações** e clique em **Usar o Google Drive**. O app usa a pasta `Meu Drive\Links Uteis Sync` (o nome antigo ficou para não perder o que já está sincronizado).
-3. Faça o mesmo nos outros PCs. Links, coleções, tarefas e copiados ficam iguais em todos.
-4. **No celular**, instale o app Cais para Android e entre com o Google. Ele usa a mesma pasta.
+1. No primeiro PC, abra **Configurações > Sincronização** e clique em **Entrar com o GitHub**. O app mostra um código: digite no site do GitHub que abre e aprove.
+2. Para ligar outro aparelho, clique em **Conectar outro aparelho** nesse PC:
+   - **Celular:** no Cais para Android, toque em **Ler QR code do PC** e aponte para a tela.
+   - **Outro PC:** clique em **Copiar código**, e no outro PC use **Tenho um código** e cole.
+3. Links, coleções, notas, tarefas e copiados ficam iguais em todos.
 
-Cada aparelho grava o próprio arquivo na pasta e lê os dos outros, juntando as mudanças item por item. Se você editar a mesma coisa em dois lugares, fica a edição mais recente. Lembretes de tarefas só aparecem nos PCs.
+Os dados ficam num gist secreto da sua conta do GitHub, criptografados. A chave fica só nos seus aparelhos e passa de um para o outro pelo QR code, por isso não mande esse código para ninguém. Cada aparelho grava o próprio arquivo e lê os dos outros, juntando as mudanças item por item. Se você editar a mesma coisa em dois lugares, fica a edição mais recente. Lembretes de tarefas só aparecem nos PCs.
 
 ## Atalhos
 
