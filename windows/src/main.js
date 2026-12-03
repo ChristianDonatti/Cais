@@ -928,6 +928,18 @@ function notchBounds(open) {
   else y = (band ? band.y + band.height : d.workArea.y + d.workArea.height) - s.h - gap;
   return { x: Math.round(x), y: Math.round(y), width: s.w, height: s.h };
 }
+/* O Windows nem sempre avisa a janela do notch quando o mouse sai (principalmente sem foco).
+   Por isso o próprio app confere onde está o cursor e avisa o notch quando ele entra ou sai. */
+let hoverInside = false;
+function hoverTick() {
+  if (!notchWin || notchWin.isDestroyed()) return;
+  let inside = false;
+  if (notchWin.isVisible()) {
+    const p = screen.getCursorScreenPoint(), b = notchWin.getBounds();
+    inside = p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height;
+  }
+  if (inside !== hoverInside) { hoverInside = inside; sendNotch("notch:hover", { inside }); }
+}
 /* Discreto e escondido: o notch recolhe para uma linha que deixa os cliques passarem. */
 function wantCompact() {
   if (!db || notchOpen) return false;
@@ -1308,6 +1320,7 @@ if (gotLock) {
     setInterval(pollClipboard, 900);
     setInterval(pomoTick, 1000);
     if (FS.available()) setInterval(fullscreenTick, 700);
+    setInterval(hoverTick, 90);
     setInterval(checkTasks, 10000);
     setInterval(shelfCheck, 30000);
     setInterval(() => { if (ghOn()) ghRead(); else if (db.settings.syncDir) syncRead(); }, 30000);

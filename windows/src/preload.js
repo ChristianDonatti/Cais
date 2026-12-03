@@ -58,7 +58,7 @@ contextBridge.exposeInMainWorld("api", {
   installUpdate: inv("update:install"),
   pathForFile: (file) => { try { return webUtils.getPathForFile(file); } catch (e) { return ""; } },
   on: (channel, cb) => {
-    const ok = ["state", "icons", "navigate", "notch:open", "notch:blur", "notch:alert", "notch:clip-link", "notch:preview", "notch:closed", "notch:compact", "media"];
+    const ok = ["state", "icons", "navigate", "notch:open", "notch:blur", "notch:alert", "notch:clip-link", "notch:preview", "notch:closed", "notch:compact", "notch:hover", "media"];
     if (ok.indexOf(channel) < 0) return () => {};
     const h = (e, payload) => cb(payload);
     ipcRenderer.on(channel, h);

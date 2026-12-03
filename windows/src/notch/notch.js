@@ -85,7 +85,7 @@ function lay() { return S.layout || {}; }
 
 /* ---------- abrir e fechar ---------- */
 function open(t, focusInput) {
-  clearTimeout(closeT); clearTimeout(openT);
+  clearTimeout(closeT); clearTimeout(openT); hoverWait = false;
   if (t && t !== tab) { tab = t; renderHead(); renderView(); }
   if (!isOpen) {
     isOpen = true;
@@ -101,29 +101,54 @@ function close() {
   clearTimeout(closeT);
   closeT = setTimeout(function () { if (!isOpen) { api.notchExpand(false); document.body.classList.remove("dragging"); } }, 330);
 }
+/* Segura aberto enquanto você arrasta um arquivo ou está digitando (até alguns segundos depois da última tecla). */
+var lastKey = 0;
+document.addEventListener("keydown", function () { lastKey = Date.now(); }, true);
 function holdOpen() {
   if (dragDepth > 0) return true;
-  var a = document.activeElement;
-  if (a && a.tagName === "TEXTAREA") return true;
-  return !!(a && a.tagName === "INPUT" && a.type !== "checkbox" && a.value);
+  var a = document.activeElement, idle = Date.now() - lastKey;
+  if (a && a.tagName === "TEXTAREA") return idle < 8000;
+  return !!(a && a.tagName === "INPUT" && a.type !== "checkbox" && a.value && idle < 4000);
 }
-function scheduleClose(ms) { clearTimeout(closeT); closeT = setTimeout(function () { if (isOpen && !holdOpen()) close(); }, ms); }
+function scheduleClose(ms) {
+  clearTimeout(closeT);
+  closeT = setTimeout(function () {
+    if (!isOpen || root.classList.contains("hot")) return;
+    if (holdOpen()) scheduleClose(1000); // tenta de novo enquanto o mouse continuar fora
+    else close();
+  }, ms);
+}
 
 function openFromPill() { open(Date.now() - clipLinkAt < 10000 ? "clips" : null); }
 /* Recolhido (discreto ou escondido): a janela deixa os cliques passarem e só abre se o mouse parar em cima. */
-n.addEventListener("mouseenter", function () {
-  if (root.dataset.compact !== "1" || isOpen) return;
-  clearTimeout(openT);
-  n.classList.add("peek");
-  openT = setTimeout(function () { n.classList.remove("peek"); openFromPill(); }, Math.max(lay().mode === "hidden" ? 220 : 320, lay().delay || 0));
+var hoverWait = false;
+function hoverEnter() {
+  if (isOpen || hoverWait) return;
+  if (root.dataset.compact === "1") {
+    hoverWait = true; clearTimeout(openT);
+    n.classList.add("peek");
+    openT = setTimeout(function () { hoverWait = false; n.classList.remove("peek"); openFromPill(); }, Math.max(lay().mode === "hidden" ? 220 : 320, lay().delay || 0));
+    return;
+  }
+  if (lay().trigger === "click") return;
+  hoverWait = true; clearTimeout(openT);
+  openT = setTimeout(function () { hoverWait = false; openFromPill(); }, lay().delay == null ? 70 : lay().delay);
+}
+function hoverLeave() {
+  hoverWait = false; clearTimeout(openT); n.classList.remove("peek");
+  if (isOpen) scheduleClose(300);
+}
+n.addEventListener("mouseenter", function () { if (root.dataset.compact === "1") hoverEnter(); });
+n.addEventListener("mouseleave", function () { if (root.dataset.compact === "1") hoverLeave(); });
+pill.addEventListener("mouseenter", function () { if (root.dataset.compact !== "1") hoverEnter(); });
+pill.addEventListener("mouseleave", function () { if (root.dataset.compact !== "1" && !isOpen) { hoverWait = false; clearTimeout(openT); } });
+/* Aviso do processo principal: é ele quem sabe de verdade se o cursor está sobre o notch. */
+api.on("notch:hover", function (p) {
+  var inside = !!(p && p.inside);
+  root.classList.toggle("hot", inside);
+  if (inside) { if (isOpen) clearTimeout(closeT); else hoverEnter(); }
+  else hoverLeave();
 });
-n.addEventListener("mouseleave", function () { if (root.dataset.compact === "1") { clearTimeout(openT); n.classList.remove("peek"); } });
-pill.addEventListener("mouseenter", function () {
-  if (root.dataset.compact === "1" || lay().trigger === "click") return;
-  clearTimeout(openT);
-  openT = setTimeout(openFromPill, lay().delay == null ? 70 : lay().delay);
-});
-pill.addEventListener("mouseleave", function () { if (root.dataset.compact !== "1") clearTimeout(openT); });
 pill.addEventListener("click", function () { if (!isOpen && root.dataset.compact !== "1") openFromPill(); });
 root.addEventListener("mouseleave", function () { if (isOpen) scheduleClose(300); });
 root.addEventListener("mouseenter", function () { if (isOpen) clearTimeout(closeT); });
