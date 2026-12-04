@@ -614,7 +614,7 @@ function openSettings() {
   var posName = function (k) { var f = L.POSITIONS.find(function (p) { return p[0] === k; }); return f ? f[1] : ""; };
   var m = showModal(
     '<h3>Configurações</h3>' +
-    '<section><h4>Notch</h4>' +
+    '<section><h4>Notch</h4><div id="s-nstatus"></div>' +
       '<div class="pos-wrap"><div class="screen" role="group" aria-label="Posição do notch">' + L.POSITIONS.map(function (p) {
         var parts = p[0].split("-");
         return '<button type="button" class="pp ' + parts[0] + ' ' + parts[1] + '" data-pos="' + p[0] + '" aria-pressed="' + ((s.notchPos || "top-center") === p[0]) + '" title="' + p[1] + '" aria-label="' + p[1] + '"></button>';
@@ -695,6 +695,7 @@ function openSettings() {
   settingsOpen = true;
   renderSyncBox();
   renderUpdBox();
+  renderNotchStatus();
   $("#s-sync", m).addEventListener("click", function (e) {
     var b = e.target.closest("[data-sy]"); if (!b) return;
     var k = b.dataset.sy, msg = $("#s-sync-msg", m);
@@ -905,8 +906,24 @@ function renderUpdBox() {
       (msg ? '<span>' + esc(msg) + '</span>' : '') + '</div></div>' +
     '<div class="key-row" style="margin:4px 0 8px">' + btns + '<button class="btn" type="button" data-s="upd-page">Ver novidades</button></div>';
 }
+function renderNotchStatus() {
+  var box = modalEl && $("#s-nstatus", modalEl); if (!box) return;
+  var ns = (lastState && lastState.notchStatus) || {};
+  var txt = "", warn = false, btn = "";
+  var WHY = { d3d: "um jogo ou vídeo em tela cheia", presentation: "o modo apresentação do Windows", covers: "uma janela ocupando a tela toda" };
+  if (!ns.on) { txt = "O notch está desligado."; warn = true; btn = "Ligar o notch"; }
+  else if (ns.fs) { txt = "Escondido agora: " + (ns.exe ? ns.exe + " está em tela cheia" : (WHY[ns.why] || "tela cheia")) + " na " + ns.display + "."; warn = true; btn = "Mostrar mesmo assim"; }
+  else if (ns.compact) txt = "Recolhido agora (" + (ns.mode === "hidden" ? "escondido" : "discreto") + ") na " + ns.display + ". Pare o mouse na borda para abrir.";
+  else if (ns.visible) txt = "Aparecendo agora na " + ns.display + ".";
+  else { txt = "Não está aparecendo agora."; warn = true; btn = "Mostrar o notch"; }
+  box.innerHTML = '<div class="nstatus' + (warn ? " warn-box" : "") + '"><span class="dot"></span><span>' + esc(txt) + '</span>' +
+    (btn ? '<button class="btn' + (warn ? " primary" : "") + '" type="button" id="s-force">' + btn + '</button>' : '') + '</div>';
+  var b = $("#s-force", box);
+  if (b) b.addEventListener("click", function () { api.forceShowNotch(); });
+}
 function renderSettingsStatus() {
   if (!modalEl) return;
+  renderNotchStatus();
   renderSyncBox();
   renderUpdBox();
   var n = $("#s-notch", modalEl); if (n) n.checked = !!settings.notch;

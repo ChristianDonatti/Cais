@@ -55,6 +55,7 @@ contextBridge.exposeInMainWorld("api", {
   ghPair: inv("gh:pair"),
   ghPairInfo: inv("gh:pairInfo"),
   checkUpdate: inv("update:check"),
+  forceShowNotch: inv("notch:force-show"),
   installUpdate: inv("update:install"),
   pathForFile: (file) => { try { return webUtils.getPathForFile(file); } catch (e) { return ""; } },
   on: (channel, cb) => {

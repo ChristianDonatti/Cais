@@ -126,7 +126,7 @@ function publicState() {
   return {
     version: 1, updatedAt: db.updatedAt, categories: db.categories, links: db.links,
     tasks: db.tasks, clips: db.clips, shelf: db.shelf, notes: db.notes, settings,
-    pomo: pomoPublic(), platform: process.platform, layout: notchLayout(), sync: syncPublic(), update: updatePublic()
+    pomo: pomoPublic(), platform: process.platform, layout: notchLayout(), sync: syncPublic(), update: updatePublic(), notchStatus: notchStatus()
   };
 }
 /* ---------------- atualizações (GitHub Releases) ---------------- */
@@ -992,6 +992,10 @@ function createNotch() {
   guardNavigation(notchWin);
   notchWin.loadFile(path.join(__dirname, "notch", "index.html"));
   notchWin.once("ready-to-show", () => { if (db.settings.notch) notchWin.showInactive(); applyCompact(true); applyAppbar(); });
+  let visT = null;
+  const visChanged = () => { clearTimeout(visT); visT = setTimeout(() => { if (managerWin && !managerWin.isDestroyed()) broadcast(); }, 150); };
+  notchWin.on("show", visChanged);
+  notchWin.on("hide", visChanged);
   if (process.platform === "win32") {
     try {
       notchWin.hookWindowMessage(FS.APPBAR_MSG, (wParam) => {
@@ -1046,15 +1050,40 @@ function fullscreenTick() {
     if (fsActive) { fsActive = false; applyNotchVisibility(); }
     return;
   }
-  const r = FS.check(ownHandles(), FS.bufAddr(notchWin.getNativeWindowHandle()));
+  const r = FS.check(ownHandles(), FS.bufAddr(notchWin.getNativeWindowHandle()), fsIgnore);
   if (r === null) return;
-  if (r) {
-    fsActive = true;
+  fsLastHwnd = r.hwnd || "";
+  if (fsIgnore && r.hwnd && r.hwnd !== fsIgnore && !r.full) fsIgnore = "";
+  if (r.full) {
+    const changed = !fsActive || fsWhy.exe !== r.exe;
+    fsActive = true; fsWhy = { why: r.why, exe: r.exe };
     if (!notchOpen && notchWin.isVisible()) { sendNotch("notch:closed"); notchWin.hide(); }
+    if (changed) { refreshTray(); broadcast(); }
   } else if (fsActive) {
-    fsActive = false;
+    fsActive = false; fsWhy = { why: "", exe: "" };
     if (!notchWin.isVisible()) { setNotchOpen(false); notchWin.showInactive(); }
+    refreshTray(); broadcast();
   }
+}
+/* "Mostrar mesmo assim": ignora a janela que está em tela cheia agora, até ela sair da frente. */
+let fsIgnore = "", fsLastHwnd = "", fsWhy = { why: "", exe: "" };
+function forceShowNotch() {
+  if (fsActive) fsIgnore = fsLastHwnd;
+  fsActive = false; fsWhy = { why: "", exe: "" };
+  if (!db.settings.notch) db.settings.notch = true;
+  save();
+  applyNotchVisibility();
+  refreshTray(); broadcast();
+}
+function notchStatus() {
+  const d = notchDisplay();
+  const all = screen.getAllDisplays();
+  const idx = all.findIndex(x => x.id === d.id);
+  return {
+    on: !!db.settings.notch, visible: !!(notchWin && !notchWin.isDestroyed() && notchWin.isVisible()),
+    fs: fsActive, why: fsWhy.why, exe: fsWhy.exe, compact, mode: db.settings.notchMode || "fixed",
+    display: "Tela " + (idx + 1), detect: FS.available()
+  };
 }
 function startMedia() {
   if (db.settings.media === false) return;
@@ -1071,6 +1100,7 @@ function buildTrayMenu() {
   return Menu.buildFromTemplate([
     ...(upd.status === "ready" ? [{ label: "Reiniciar e atualizar para " + upd.version, click: installUpdate }, { type: "separator" }] : []),
     ...(upd.status === "available" && IS_PORTABLE ? [{ label: "Baixar a versão " + upd.version, click: installUpdate }, { type: "separator" }] : []),
+    ...(fsActive && db.settings.notch ? [{ label: "Mostrar o notch (escondido por tela cheia)", click: forceShowNotch }, { type: "separator" }] : []),
     { label: "Abrir " + APP_NAME, click: () => showManager() },
     { label: "Abrir o notch", accelerator: "Ctrl+Alt+Space", click: () => openNotch("links", true) },
     { label: "Nova nota na tela", accelerator: "Ctrl+Alt+N", click: () => newNote("", "amarelo", true) },
@@ -1287,6 +1317,7 @@ function registerIpc() {
   ipcMain.handle("gh:pairInfo", () => ghPairInfo());
   ipcMain.handle("sync:now", () => syncNow());
   ipcMain.handle("update:check", () => { checkUpdates(true); return updatePublic(); });
+  ipcMain.handle("notch:force-show", () => { forceShowNotch(); return notchStatus(); });
   ipcMain.handle("update:install", () => { installUpdate(); return { ok: true }; });
 }
 

@@ -58,38 +58,44 @@ function className(h) {
 
 const DESKTOP_CLASSES = ["Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd"];
 
-/* Devolve true/false, ou null quando não dá para saber (ex.: o foco está numa janela do próprio app). */
-function check(ownHandles, notchHandle) {
+/* Diz se o app em primeiro plano está em tela cheia NA TELA DO NOTCH.
+   Devolve { full, why, exe, hwnd }, ou null quando o foco está numa janela do próprio app. */
+function check(ownHandles, notchHandle, ignoreHwnd) {
   const a = load();
-  if (!a) return false;
+  const no = { full: false, why: "", exe: "", hwnd: "" };
+  if (!a) return no;
   try {
-    // Estado que o próprio Windows informa: 3 = jogo em tela cheia (Direct3D), 4 = modo apresentação.
-    const q = [0];
-    if (a.SHQueryUserNotificationState(q) === 0 && (q[0] === 3 || q[0] === 4)) return true;
-
     const fg = a.GetForegroundWindow();
     const fgAddr = addr(fg);
-    if (fgAddr === "0") return false;
+    if (fgAddr === "0") return no;
     if (ownHandles.indexOf(fgAddr) >= 0) return null;
-    if (!a.IsWindowVisible(fg)) return false;
-    if (DESKTOP_CLASSES.indexOf(className(fg)) >= 0) return false;
+    if (!a.IsWindowVisible(fg)) return no;
+    if (DESKTOP_CLASSES.indexOf(className(fg)) >= 0) return no;
+    if (ignoreHwnd && fgAddr === ignoreHwnd) return Object.assign({}, no, { hwnd: fgAddr });
 
-    // Só importa a tela onde o notch está.
+    // Só importa a tela onde o notch está: tela cheia no outro monitor não esconde o notch.
     const monFg = a.MonitorFromWindow(fg, 2);
     if (notchHandle) {
       const monNotch = a.MonitorFromHandle(BigInt(notchHandle), 2);
-      if (addr(monFg) !== addr(monNotch)) return false;
+      if (addr(monFg) !== addr(monNotch)) return Object.assign({}, no, { hwnd: fgAddr });
+    }
+    const exe = exeOf(fg);
+    // Estado que o próprio Windows informa: 3 = jogo em tela cheia (Direct3D), 4 = modo apresentação.
+    const q = [0];
+    if (a.SHQueryUserNotificationState(q) === 0 && (q[0] === 3 || q[0] === 4)) {
+      return { full: true, why: q[0] === 4 ? "presentation" : "d3d", exe, hwnd: fgAddr };
     }
     const r = {};
-    if (!a.GetWindowRect(fg, r)) return false;
+    if (!a.GetWindowRect(fg, r)) return Object.assign({}, no, { hwnd: fgAddr, exe });
     const mi = { cbSize: a.koffi.sizeof(a.MONITORINFO), rcMonitor: {}, rcWork: {}, dwFlags: 0 };
-    if (!a.GetMonitorInfoW(monFg, mi)) return false;
+    if (!a.GetMonitorInfoW(monFg, mi)) return Object.assign({}, no, { hwnd: fgAddr, exe });
     const m = mi.rcMonitor;
     const covers = r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom;
     // Janela maximizada normal não conta (com a barra de tarefas oculta ela também cobre a tela).
-    return covers && !a.IsZoomed(fg);
+    const full = covers && !a.IsZoomed(fg);
+    return { full, why: full ? "covers" : "", exe, hwnd: fgAddr };
   } catch (e) {
-    return false;
+    return no;
   }
 }
 
