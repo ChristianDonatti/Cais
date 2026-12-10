@@ -1,0 +1,19 @@
+/* Editor de notas: linhas normais, bolinhas e checklist (caixinha clicável) */
+.nedit{position:relative;outline:none;white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere;cursor:text}
+.nedit .ln{position:relative;min-height:1.45em}
+.nedit b,.nedit strong{font-weight:700}
+.nedit .ln[data-t="ul"]{padding-left:20px}
+.nedit .ln[data-t="ul"]::before{content:"";position:absolute;left:6px;top:calc(.725em - 2.5px);width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.8}
+.nedit .ln[data-t="todo"]{padding-left:24px}
+.nedit .ln[data-t="todo"]::before{content:"";position:absolute;left:1px;top:calc(.725em - 7.5px);width:15px;height:15px;box-sizing:border-box;border-radius:4px;border:1.7px solid currentColor;opacity:.62;transition:background .12s,opacity .12s}
+.nedit .ln[data-t="todo"][data-done]::before{opacity:1;background:currentColor}
+.nedit .ln[data-t="todo"][data-done]::after{content:"";position:absolute;left:6.2px;top:calc(.725em - 5px);width:4px;height:8px;border:solid var(--note-bg,#fff);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.nedit .ln[data-t="todo"][data-done]{text-decoration:line-through;text-decoration-thickness:1.5px;color:color-mix(in srgb,currentColor 55%,transparent)}
+.nedit.on-box{cursor:pointer}
+.nedit.empty::before{content:attr(data-ph);position:absolute;left:0;top:0;opacity:.45;pointer-events:none}
+/* barrinha de formatação */
+.fmt{display:flex;gap:2px}
+.fmt button{width:26px;height:24px;border:0;border-radius:6px;background:none;color:inherit;opacity:.6;display:grid;place-items:center;cursor:pointer;padding:0}
+.fmt button:hover{opacity:1;background:color-mix(in srgb,currentColor 12%,transparent)}
+.fmt button.on{opacity:1;background:color-mix(in srgb,currentColor 16%,transparent)}
+.nedit:focus,.nedit:focus-visible{outline:none}

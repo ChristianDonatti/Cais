@@ -107,7 +107,7 @@ document.addEventListener("keydown", function () { lastKey = Date.now(); }, true
 function holdOpen() {
   if (dragDepth > 0) return true;
   var a = document.activeElement, idle = Date.now() - lastKey;
-  if (a && a.tagName === "TEXTAREA") return idle < 8000;
+  if (a && (a.tagName === "TEXTAREA" || a.isContentEditable)) return idle < 8000;
   return !!(a && a.tagName === "INPUT" && a.type !== "checkbox" && a.value && idle < 4000);
 }
 function scheduleClose(ms) {
@@ -154,7 +154,7 @@ root.addEventListener("mouseleave", function () { if (isOpen) scheduleClose(300)
 root.addEventListener("mouseenter", function () { if (isOpen) clearTimeout(closeT); });
 document.addEventListener("keydown", function (e) { if (e.key === "Escape") { e.preventDefault(); close(); } });
 document.addEventListener("contextmenu", function (e) {
-  if (e.target.closest("[data-fid]") || e.target.closest("input")) return;
+  if (e.target.closest("[data-fid]") || e.target.closest("input") || e.target.closest(".nedit")) return;
   e.preventDefault();
   api.notchMenu();
 });
@@ -436,35 +436,49 @@ body.addEventListener("click", function (e) {
 });
 
 /* ---------- notas ---------- */
-var noteSaveT = {}, focusNote = null;
+var noteSaveT = {}, focusNote = null, noteEds = {};
+var NOTE_FMT = '<span class="fmt"><button type="button" data-f="bold" title="Negrito (Ctrl + B)" aria-label="Negrito"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h6.5a4 4 0 0 1 0 8H7zM7 12h7.5a4 4 0 0 1 0 8H7z"/></svg></button><button type="button" data-f="todo" title="Checklist (Ctrl + Shift + L)" aria-label="Checklist"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="7" height="7" rx="1.5"/><path d="m4.5 17.5 2 2 3.5-4M14 7.5h7M14 17.5h7"/></svg></button><button type="button" data-f="ul" title="Lista com bolinhas (Ctrl + Shift + 8)" aria-label="Lista com bolinhas"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="7" r="1.3" fill="currentColor"/><circle cx="5" cy="17" r="1.3" fill="currentColor"/><path d="M10 7h11M10 17h11"/></svg></button></span>';
+function noteEditing() { var a = document.activeElement; return !!(a && a.classList && a.classList.contains("ntext")); }
 function updateNotes() {
   var list = $("#nlist"); if (!list) return;
-  if (list.contains(document.activeElement) && document.activeElement.tagName === "TEXTAREA") return;
+  if (list.contains(document.activeElement) && noteEditing()) return;
   var notes = S.notes || [];
+  noteEds = {};
   if (!notes.length) { list.innerHTML = '<div class="empty"><strong>Nenhuma nota</strong>Clique em Nova nota ou aperte Ctrl + Alt + N em qualquer lugar.</div>'; return; }
   list.innerHTML = '<div class="notes">' + notes.map(function (nt) {
     var c = L.NOTE_COLORS[nt.color] || L.NOTE_COLORS.amarelo;
     return '<div class="sticky" data-nid="' + esc(nt.id) + '" style="--nb:' + c.bg + ';--ni:' + c.ink + '">' +
-      '<textarea class="ntext" data-nid="' + esc(nt.id) + '" placeholder="Escreva aqui…" spellcheck="true">' + esc(nt.text) + '</textarea>' +
-      '<div class="nbar"><span class="ndots">' + Object.keys(L.NOTE_COLORS).map(function (k) { return '<i data-act="note-color" data-c="' + k + '" style="--c:' + L.NOTE_COLORS[k].bg + '"' + (k === nt.color ? ' class="on"' : '') + '></i>'; }).join("") + '</span>' +
+      '<div class="ntext" data-nid="' + esc(nt.id) + '"></div>' +
+      '<div class="nbar">' + NOTE_FMT + '<span class="ndots">' + Object.keys(L.NOTE_COLORS).map(function (k) { return '<i data-act="note-color" data-c="' + k + '" style="--c:' + L.NOTE_COLORS[k].bg + '"' + (k === nt.color ? ' class="on"' : '') + '></i>'; }).join("") + '</span>' +
       '<span class="grow"></span><button class="ib" data-act="note-float" title="Abrir na área de trabalho">' + I.float + '</button><button class="ib del" data-act="note-del" title="Apagar nota">' + I.x + '</button></div></div>';
   }).join("") + '</div>';
-  if (focusNote) { var ta = list.querySelector('textarea[data-nid="' + focusNote + '"]'); focusNote = null; if (ta) ta.focus(); }
+  notes.forEach(function (nt) {
+    var el = list.querySelector('.ntext[data-nid="' + nt.id + '"]'); if (!el) return;
+    noteEds[nt.id] = window.NoteEdit.create(el, {
+      text: nt.text, placeholder: "Escreva aqui…",
+      onChange: function () { clearTimeout(noteSaveT[nt.id]); noteSaveT[nt.id] = setTimeout(function () { flushNote(nt.id); }, 450); }
+    });
+  });
+  if (focusNote) { var ed = noteEds[focusNote]; focusNote = null; if (ed) ed.focus(true); }
 }
-function flushNote(id, ta) {
+function flushNote(id) {
   clearTimeout(noteSaveT[id]); delete noteSaveT[id];
+  var ed = noteEds[id]; if (!ed) return;
+  var v = ed.getText();
   var nt = (S.notes || []).find(function (x) { return x.id === id; });
-  if (nt && nt.text !== ta.value) api.noteUpdate({ id: id, text: ta.value });
+  if (nt && nt.text !== v) api.noteUpdate({ id: id, text: v });
 }
-body.addEventListener("input", function (e) {
-  var ta = e.target; if (!ta.classList || !ta.classList.contains("ntext")) return;
-  var id = ta.getAttribute("data-nid");
-  clearTimeout(noteSaveT[id]); noteSaveT[id] = setTimeout(function () { flushNote(id, ta); }, 450);
+/* Botões de formatação: mousedown para não tirar o cursor do texto. */
+body.addEventListener("mousedown", function (e) {
+  var b = e.target.closest && e.target.closest(".sticky .fmt [data-f]"); if (!b) return;
+  e.preventDefault();
+  var id = attr(b, "[data-nid]", "data-nid"), ed = id && noteEds[id]; if (!ed) return;
+  if (b.dataset.f === "bold") ed.bold(); else ed.toggleList(b.dataset.f);
 });
 body.addEventListener("focusout", function (e) {
-  var ta = e.target; if (!ta.classList || !ta.classList.contains("ntext")) return;
-  flushNote(ta.getAttribute("data-nid"), ta);
-  setTimeout(function () { if (tab === "notes" && !(document.activeElement && document.activeElement.classList && document.activeElement.classList.contains("ntext"))) updateNotes(); }, 50);
+  var el = e.target; if (!el.classList || !el.classList.contains("ntext")) return;
+  flushNote(el.getAttribute("data-nid"));
+  setTimeout(function () { if (tab === "notes" && !noteEditing()) updateNotes(); }, 50);
 });
 
 /* ---------- copiados ---------- */

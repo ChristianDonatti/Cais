@@ -21,6 +21,8 @@ App de links com notch no topo da tela, feito em Electron.
 
 - Aba **Notas** no notch, ou `Ctrl + Alt + N` em qualquer lugar para criar uma nota direto na área de trabalho.
 - Cada nota pode ficar solta na tela, mudar de cor e ficar por cima das outras janelas (ícone de alfinete).
+- **Formatação:** negrito (`Ctrl + B`), checklist (`Ctrl + Shift + L`) e lista com bolinhas (`Ctrl + Shift + 8`), também pelos botões da nota. Clique na caixinha para marcar um item como feito.
+- Atalhos ao digitar no começo da linha: `- ` vira bolinha e `[] ` vira checklist. `Enter` continua a lista; `Enter` num item vazio sai dela.
 - As notas sincronizam com os outros PCs e com o app Android.
 
 ## Controle de mídia

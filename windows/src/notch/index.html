@@ -5,6 +5,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'">
 <title>Notch</title>
 <link rel="stylesheet" href="../fonts/fonts.css">
+<link rel="stylesheet" href="../noteedit.css">
 <style>
 :root{
   /* Layout: uma "ilha" escura presa a uma borda da tela; fechada é uma pílula, aberta vira um painel com abas */
@@ -246,7 +247,11 @@ svg{flex:none}
 .eq i{transform-origin:bottom}
 .notes{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
 .sticky{background:var(--nb);color:var(--ni);border-radius:14px;padding:10px 8px 6px 12px;display:flex;flex-direction:column;min-height:150px;box-shadow:0 4px 14px rgba(0,0,0,.25)}
-.ntext{flex:1;min-height:100px;border:0;outline:none;resize:none;background:transparent;color:var(--ni);font:13.5px/1.45 var(--body);padding:0;user-select:text}
+.sticky{--note-bg:var(--nb)}
+.ntext{flex:1;min-height:100px;max-height:260px;overflow:auto;border:0;outline:none;background:transparent;color:var(--ni);font:13.5px/1.45 var(--body);padding:0;user-select:text}
+.sticky .fmt{display:none;color:var(--ni)}
+.sticky:focus-within .fmt{display:flex}
+.sticky:focus-within .ndots{display:none}
 .ntext::placeholder{color:color-mix(in srgb,var(--ni) 45%,transparent)}
 .nbar{display:flex;align-items:center;gap:4px;margin-top:6px}
 .nbar .grow{flex:1}
@@ -336,6 +341,7 @@ svg{flex:none}
   <div id="toast"></div>
 </div>
 <script src="../shared.js"></script>
+<script src="../noteedit.js"></script>
 <script src="notch.js"></script>
 </body>
 </html>

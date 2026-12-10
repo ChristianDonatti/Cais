@@ -5,6 +5,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'">
 <title>Nota</title>
 <link rel="stylesheet" href="../fonts/fonts.css">
+<link rel="stylesheet" href="../noteedit.css">
 <style>
 :root{
   /* Layout: uma nota adesiva simples; barra fina no topo para arrastar, o resto é texto */
@@ -21,8 +22,11 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1
 .colors{display:none;gap:5px;-webkit-app-region:no-drag;margin-right:4px}
 .colors.on{display:flex}
 .colors i{width:16px;height:16px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 1.5px rgba(0,0,0,.18);cursor:pointer}
-textarea{display:block;width:100%;height:calc(100% - 30px);border:0;outline:none;resize:none;background:transparent;color:var(--ink);font:inherit;padding:10px 14px 14px}
-textarea::placeholder{color:color-mix(in srgb,var(--ink) 45%,transparent)}
+:root{--note-bg:var(--bg)}
+.wrap{height:calc(100% - 30px);overflow:auto;padding:10px 14px 14px;cursor:text}
+#t{min-height:100%}
+#t.empty::before{left:0}
+.bar .fmt{-webkit-app-region:no-drag;margin-left:4px}
 :focus-visible{outline:2px solid color-mix(in srgb,var(--ink) 40%,transparent);outline-offset:-2px}
 </style>
 </head>
@@ -30,13 +34,19 @@ textarea::placeholder{color:color-mix(in srgb,var(--ink) 45%,transparent)}
 <div class="bar">
   <span class="colors" id="colors"></span>
   <button id="b-color" title="Cor" aria-label="Trocar cor"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18"/></svg></button>
+  <span class="fmt" id="fmt">
+    <button data-f="bold" title="Negrito (Ctrl + B)" aria-label="Negrito"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h6.5a4 4 0 0 1 0 8H7zM7 12h7.5a4 4 0 0 1 0 8H7z"/></svg></button>
+    <button data-f="todo" title="Checklist (Ctrl + Shift + L)" aria-label="Checklist"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="7" height="7" rx="1.5"/><path d="m4.5 17.5 2 2 3.5-4M14 7.5h7M14 17.5h7"/></svg></button>
+    <button data-f="ul" title="Lista com bolinhas (Ctrl + Shift + 8)" aria-label="Lista com bolinhas"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="7" r="1.3" fill="currentColor"/><circle cx="5" cy="17" r="1.3" fill="currentColor"/><path d="M10 7h11M10 17h11"/></svg></button>
+  </span>
   <span class="sp"></span>
   <button id="b-new" title="Nova nota (Ctrl + N)" aria-label="Nova nota"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></button>
   <button id="b-top" title="Manter por cima das outras janelas" aria-label="Manter por cima" aria-pressed="false"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 17v5M5 17h14l-2-4V5a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v8z"/></svg></button>
   <button id="b-close" title="Fechar (a nota continua no notch)" aria-label="Fechar"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
 </div>
-<textarea id="t" placeholder="Escreva aqui…" spellcheck="true"></textarea>
+<div class="wrap" id="wrap"><div id="t"></div></div>
 <script src="../shared.js"></script>
+<script src="../noteedit.js"></script>
 <script src="note.js"></script>
 </body>
 </html>

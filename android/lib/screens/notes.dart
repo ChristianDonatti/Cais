@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../state.dart';
 import 'common.dart';
+import '../notefmt.dart';
 
 Color _bg(String c) => Color((noteColors[c] ?? noteColors['amarelo']!)[0]);
 Color _ink(String c) => Color((noteColors[c] ?? noteColors['amarelo']!)[1]);
@@ -41,11 +42,16 @@ class NotesScreen extends StatelessWidget {
                           onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => NoteEditor(id: n['id'] as String))),
                           child: Padding(
                             padding: const EdgeInsets.all(14),
-                            child: Text(
-                              text.isEmpty ? 'Nota vazia' : text,
-                              maxLines: 9,
-                              overflow: TextOverflow.fade,
-                              style: TextStyle(color: _ink(color).withValues(alpha: text.isEmpty ? 0.5 : 1), height: 1.4),
+                            child: ClipRect(
+                              child: text.isEmpty
+                                  ? Text('Nota vazia', style: TextStyle(color: _ink(color).withValues(alpha: 0.5), height: 1.4))
+                                  : NoteView(
+                                      text: text,
+                                      ink: _ink(color),
+                                      fontSize: 14,
+                                      maxLines: 8,
+                                      onToggle: (line) => app.updateNote(n['id'] as String, text: toggleDone(text, line)),
+                                    ),
                             ),
                           ),
                         ),
@@ -67,18 +73,30 @@ class NoteEditor extends StatefulWidget {
 }
 
 class _NoteEditorState extends State<NoteEditor> {
-  late final TextEditingController text;
+  late final NoteController text;
   String? id;
   String color = 'amarelo';
+  bool editing = true;
+  TextEditingValue _prev = TextEditingValue.empty;
+  bool _busy = false;
 
   @override
   void initState() {
     super.initState();
     id = widget.id;
     final n = id == null ? null : app.notes.where((x) => x['id'] == id).firstOrNull;
-    text = TextEditingController(text: n?['text']?.toString() ?? '');
     color = (n?['color'] ?? 'amarelo').toString();
+    text = NoteController(text: n?['text']?.toString() ?? '', ink: _ink(color));
+    // Nota que já existe abre para ler (com as caixinhas tocáveis); nota nova abre para escrever.
+    editing = id == null || text.text.isEmpty;
+    _prev = text.value;
     text.addListener(() {
+      if (!_busy) {
+        _busy = true;
+        text.continueList(_prev);
+        _busy = false;
+      }
+      _prev = text.value;
       _t?.cancel();
       _t = Timer(const Duration(milliseconds: 800), () {
         if (mounted) _persist();
@@ -125,7 +143,10 @@ class _NoteEditorState extends State<NoteEditor> {
         actions: [
           ...noteColors.keys.map((c) => GestureDetector(
                 onTap: () {
-                  setState(() => color = c);
+                  setState(() {
+                    color = c;
+                    text.ink = _ink(c);
+                  });
                   if (id != null) app.updateNote(id!, color: c);
                 },
                 child: Container(
@@ -135,6 +156,14 @@ class _NoteEditorState extends State<NoteEditor> {
                   decoration: BoxDecoration(color: _bg(c), shape: BoxShape.circle, border: Border.all(color: ink.withValues(alpha: c == color ? 1 : 0.25), width: c == color ? 2 : 1)),
                 ),
               )),
+          IconButton(
+            icon: Icon(editing ? Icons.check : Icons.edit_outlined),
+            tooltip: editing ? 'Pronto' : 'Editar',
+            onPressed: () {
+              if (editing) FocusScope.of(context).unfocus();
+              setState(() => editing = !editing);
+            },
+          ),
           if (id != null)
             IconButton(
               icon: const Icon(Icons.delete_outline),
@@ -150,20 +179,75 @@ class _NoteEditorState extends State<NoteEditor> {
           const SizedBox(width: 4),
         ],
       ),
-      body: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-        child: TextField(
-          controller: text,
-          autofocus: widget.id == null,
-          maxLines: null,
-          expands: true,
-          keyboardType: TextInputType.multiline,
-          textAlignVertical: TextAlignVertical.top,
-          style: TextStyle(color: ink, fontSize: 17, height: 1.45),
-          cursorColor: ink,
-          decoration: InputDecoration(border: InputBorder.none, filled: false, hintText: 'Escreva aqui…', hintStyle: TextStyle(color: ink.withValues(alpha: 0.45))),
+      body: editing ? _editor(ink) : _viewer(ink),
+    );
+  }
+
+  Widget _viewer(Color ink) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => setState(() => editing = true),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 40),
+        child: SizedBox(
+          width: double.infinity,
+          child: text.text.isEmpty
+              ? Text('Toque para escrever', style: TextStyle(color: ink.withValues(alpha: 0.45), fontSize: 17))
+              : NoteView(
+                  text: text.text,
+                  ink: ink,
+                  fontSize: 17,
+                  onToggle: (line) {
+                    final t = toggleDone(text.text, line);
+                    text.value = TextEditingValue(text: t);
+                    setState(() {});
+                  },
+                ),
         ),
       ),
     );
+  }
+
+  Widget _editor(Color ink) {
+    Widget tool(IconData icon, String tip, VoidCallback onTap) =>
+        IconButton(icon: Icon(icon, color: ink), tooltip: tip, onPressed: onTap);
+    return Column(children: [
+      Expanded(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+          child: TextField(
+            controller: text,
+            autofocus: true,
+            maxLines: null,
+            expands: true,
+            keyboardType: TextInputType.multiline,
+            textAlignVertical: TextAlignVertical.top,
+            style: TextStyle(color: ink, fontSize: 17, height: 1.45),
+            cursorColor: ink,
+            decoration: InputDecoration(border: InputBorder.none, filled: false, hintText: 'Escreva aqui…', hintStyle: TextStyle(color: ink.withValues(alpha: 0.45))),
+          ),
+        ),
+      ),
+      Container(
+        decoration: BoxDecoration(border: Border(top: BorderSide(color: ink.withValues(alpha: 0.12)))),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: SafeArea(
+          top: false,
+          child: Row(children: [
+            tool(Icons.format_bold, 'Negrito', text.bold),
+            tool(Icons.checklist, 'Checklist', () => text.toggleList(LineType.todo)),
+            tool(Icons.format_list_bulleted, 'Lista com bolinhas', () => text.toggleList(LineType.ul)),
+            const Spacer(),
+            TextButton(
+              onPressed: () {
+                FocusScope.of(context).unfocus();
+                setState(() => editing = false);
+              },
+              child: Text('Ver', style: TextStyle(color: ink, fontWeight: FontWeight.w600)),
+            ),
+          ]),
+        ),
+      ),
+    ]);
   }
 }
